@@ -93,7 +93,14 @@ export const GovernanceSuitePage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (unlocked) loadLiveSupabaseData();
+    if (!unlocked) return;
+    loadLiveSupabaseData();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadLiveSupabaseData();
+      }
+    }, 8000);
+    return () => window.clearInterval(timer);
   }, [unlocked]);
 
   const handleUnlockSubmit = async (e: React.FormEvent) => {

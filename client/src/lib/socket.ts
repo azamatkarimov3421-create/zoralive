@@ -324,6 +324,17 @@ class SupabaseRealtimeSocket {
               supabase.from('rooms').update({ viewer_count: count }).eq('id', roomId).then(() => {});
             }
           })
+            .on('presence', { event: 'join' }, ({ newPresences }: any) => {
+              const joined = Array.isArray(newPresences) ? newPresences[0] : null;
+              if (joined?.id && joined.id !== u.id && joined.displayName) {
+                this.trigger('room:message', {
+                  id: `join_${joined.id}_${Date.now()}`,
+                  type: 'SYSTEM',
+                  text: `✨ ${joined.displayName} xonaga qo‘shildi!`,
+                  createdAt: new Date().toISOString(),
+                });
+              }
+            })
             .on('presence', { event: 'leave' }, ({ key }: any) => {
               this.trigger('rtc:peer_left', { socketId: key });
               // Free seat if disconnected peer owned a seat

@@ -115,11 +115,33 @@ export const SocialPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (section === 'rank') loadRank().catch(() => {});
-    if (section === 'moments') loadMoments().catch(() => {});
-    if (section === 'people') loadPeople(searchQ).catch(() => {});
-    if (section === 'chat') loadConversations().catch(() => {});
-  }, [section, rankType]);
+    const refreshActiveSection = () => {
+      if (section === 'rank') loadRank().catch(() => {});
+      if (section === 'moments') loadMoments().catch(() => {});
+      if (section === 'people') loadPeople(searchQ).catch(() => {});
+      if (section === 'chat') loadConversations().catch(() => {});
+    };
+    refreshActiveSection();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refreshActiveSection();
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [section, rankType, searchQ]);
+
+  useEffect(() => {
+    if (section !== 'chat' || !activePeer?.id) return;
+    const peerId = activePeer.id;
+    const dmTimer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      api<{ messages: any[] }>(`/messages/${peerId}`)
+        .then((res) => {
+          const incoming = res.messages || [];
+          setDmMessages((prev) => (incoming.length !== prev.length ? incoming : prev));
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => window.clearInterval(dmTimer);
+  }, [section, activePeer?.id]);
 
   useEffect(() => {
     dmEndRef.current?.scrollIntoView({ behavior: 'smooth' });

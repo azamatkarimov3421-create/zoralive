@@ -194,6 +194,40 @@ export const VideoRoomPage: React.FC = () => {
       );
     });
 
+    const videoChatSyncTimer = window.setInterval(() => {
+      fetchRoomMessagesFromSupabase(roomId).then((rows) => {
+        if (!rows || rows.length === 0) return;
+        const mapped: RoomChatMessage[] = rows.map((r: any) => ({
+          id: String(r.id),
+          type: r.message_type === 'GIFT' ? 'GIFT' : r.message_type === 'SYSTEM' ? 'SYSTEM' : 'CHAT',
+          userId: r.user_id,
+          displayName: r.user_name || 'Foydalanuvchi',
+          avatar: r.user_avatar || '',
+          vipLevel: Number(r.vip_level) || 0,
+          text: r.content || '',
+          createdAt: r.created_at || new Date().toISOString(),
+        }));
+        setMessages((prev) => {
+          const combined = [...prev];
+          let changed = false;
+          for (const m of mapped) {
+            const isDup = combined.some(
+              (x) =>
+                x.id === m.id ||
+                (x.userId === m.userId &&
+                  x.text === m.text &&
+                  Math.abs(Date.parse(x.createdAt || '') - Date.parse(m.createdAt || '')) < 4000)
+            );
+            if (!isDup) {
+              combined.push(m);
+              changed = true;
+            }
+          }
+          return changed ? combined.slice(-45) : prev;
+        });
+      });
+    }, 3000);
+
     const socket = getSocket();
     socket.emit('room:join', { roomId });
 
@@ -425,6 +459,7 @@ export const VideoRoomPage: React.FC = () => {
       socket.off('rtc:ice', onIce);
       socket.off('rtc:peer_left', onPeerLeft);
       unsubSupaChat();
+      window.clearInterval(videoChatSyncTimer);
       for (const pc of peersRef.current.values()) pc.close();
       peersRef.current.clear();
       localStreamRef.current?.getTracks().forEach((tr) => tr.stop());

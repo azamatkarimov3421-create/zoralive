@@ -249,35 +249,43 @@ export const VoiceRoomPage: React.FC = () => {
         navigate('/');
       });
 
-    // Load persistent chat history & subscribe to live Supabase Realtime messages
-    fetchRoomMessagesFromSupabase(roomId).then((rows) => {
-      if (!rows || rows.length === 0) return;
-      const mapped: RoomChatMessage[] = rows.map((r: any) => ({
-        id: String(r.id),
-        type: r.message_type === 'GIFT' ? 'GIFT' : r.message_type === 'SYSTEM' ? 'SYSTEM' : 'CHAT',
-        userId: r.user_id,
-        displayName: r.user_name || 'Foydalanuvchi',
-        avatar: r.user_avatar || '',
-        vipLevel: Number(r.vip_level) || 0,
-        text: r.content || '',
-        createdAt: r.created_at || new Date().toISOString(),
-      }));
-      setMessages((prev) => {
-        const existingIds = new Set(prev.map((x) => x.id));
-        const combined = [...prev];
-        for (const m of mapped) {
-          const isDup = combined.some(
-            (x) =>
-              existingIds.has(m.id) ||
-              (x.userId === m.userId &&
-                x.text === m.text &&
-                Math.abs(Date.parse(x.createdAt || '') - Date.parse(m.createdAt || '')) < 4000)
-          );
-          if (!isDup) combined.push(m);
-        }
-        return combined.slice(-55);
+    // Load persistent chat history & keep synced every 3s as fallback alongside live Realtime
+    const syncRoomMessages = () => {
+      fetchRoomMessagesFromSupabase(roomId).then((rows) => {
+        if (!rows || rows.length === 0) return;
+        const mapped: RoomChatMessage[] = rows.map((r: any) => ({
+          id: String(r.id),
+          type: r.message_type === 'GIFT' ? 'GIFT' : r.message_type === 'SYSTEM' ? 'SYSTEM' : 'CHAT',
+          userId: r.user_id,
+          displayName: r.user_name || 'Foydalanuvchi',
+          avatar: r.user_avatar || '',
+          vipLevel: Number(r.vip_level) || 0,
+          text: r.content || '',
+          createdAt: r.created_at || new Date().toISOString(),
+        }));
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((x) => x.id));
+          const combined = [...prev];
+          let changed = false;
+          for (const m of mapped) {
+            const isDup = combined.some(
+              (x) =>
+                existingIds.has(m.id) ||
+                (x.userId === m.userId &&
+                  x.text === m.text &&
+                  Math.abs(Date.parse(x.createdAt || '') - Date.parse(m.createdAt || '')) < 4000)
+            );
+            if (!isDup) {
+              combined.push(m);
+              changed = true;
+            }
+          }
+          return changed ? combined.slice(-55) : prev;
+        });
       });
-    });
+    };
+    syncRoomMessages();
+    const chatSyncTimer = window.setInterval(syncRoomMessages, 3000);
 
     const unsubSupaChat = subscribeToRoomMessages(roomId, (r: any) => {
       const incoming: RoomChatMessage = {
@@ -505,6 +513,7 @@ export const VoiceRoomPage: React.FC = () => {
       socket.off('rtc:ice', onIce);
       socket.off('rtc:peer_left', onPeerLeft);
       unsubSupaChat();
+      window.clearInterval(chatSyncTimer);
       stopAudio();
     };
   }, [roomId]);

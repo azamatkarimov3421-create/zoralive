@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Coins, Users, Shield, RefreshCw, Swords, Search, X, Crown, Plus, Lock, KeyRound } from 'lucide-react';
 import { api } from '../lib/api';
 import { fetchRoomsFromSupabase } from '../lib/supabaseSync';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { getRoomSettings } from '../lib/roomSettings';
 import { useAuth } from '../context/AuthContext';
 import { RoomSummary } from '../types';
@@ -29,8 +30,8 @@ export const HomePage: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => {
     });
   }, []);
 
-  const loadRooms = async (q = searchQ) => {
-    setLoading(true);
+  const loadRooms = async (q = searchQ, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const base = filter === 'FOLLOWING' ? '?following=1' : `?type=${filter}`;
       const qs = q.trim() ? `${base}&q=${encodeURIComponent(q.trim())}` : base;
@@ -67,7 +68,32 @@ export const HomePage: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => {
 
   useEffect(() => {
     loadRooms(searchQ);
-  }, [filter]);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadRooms(searchQ, true);
+      }
+    }, 5000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') loadRooms(searchQ, true);
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    let roomsCh: any = null;
+    if (isSupabaseConfigured) {
+      roomsCh = supabase
+        .channel(`zoralive:home_rooms_${Date.now()}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, () => {
+          loadRooms(searchQ, true);
+        })
+        .subscribe();
+    }
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVis);
+      if (roomsCh) supabase.removeChannel(roomsCh);
+    };
+  }, [filter, searchQ]);
 
   const openRoom = (r: RoomSummary) => {
     const localCfg = getRoomSettings(r.id);
