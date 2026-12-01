@@ -90,8 +90,16 @@ export async function verifyGatePin(
   }
 
   // 1. Primary: Server-side Vercel Serverless Function (/api/verify-gate)
+  const isCapacitorNative =
+    typeof window !== 'undefined' &&
+    (window.location.protocol === 'capacitor:' ||
+      (window.location.hostname === 'localhost' && !window.location.port));
+  const gateEndpoint = isCapacitorNative
+    ? 'https://zoralive.vercel.app/api/verify-gate'
+    : '/api/verify-gate';
+
   try {
-    const res = await fetch('/api/verify-gate', {
+    const res = await fetch(gateEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ scope, pin: clean }),
