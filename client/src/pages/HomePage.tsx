@@ -148,7 +148,7 @@ export const HomePage: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => {
                   loadRooms('');
                 }
               }}
-              className="p-1.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200"
+              className="p-1.5 rounded-full bg-white/75 border border-white/90 text-slate-700 hover:bg-white shadow-2xs transition cursor-pointer"
               aria-label="Qidirish"
             >
               {searchOpen ? <X className="w-3.5 h-3.5" /> : <Search className="w-3.5 h-3.5" />}
@@ -252,24 +252,32 @@ export const HomePage: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => {
             ))}
           </div>
         ) : rooms.length === 0 ? (
-          <div className="py-12 px-4 text-center space-y-3 rounded-3xl bg-white/46 backdrop-blur-xl border-2 border-white/80 shadow-sm">
-            <div className="text-sm font-black text-slate-800">Hozircha jonli efir xonalari yo‘q</div>
+          <div className="py-12 px-5 text-center space-y-3.5 card-white rounded-3xl">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-[#ff2464]/15 to-amber-400/20 border border-white flex items-center justify-center text-2xl shadow-inner">
+              🎙️
+            </div>
+            <div className="space-y-1">
+              <div className="text-sm font-black text-slate-900">Hozircha jonli efir xonalari yo‘q</div>
+              <p className="text-[11.5px] font-semibold text-slate-500">
+                Birinchi bo‘lib ovozli yoki video xona ochib, do‘stlaringizni taklif qiling
+              </p>
+            </div>
             {onGoLive && (
               <button
                 onClick={onGoLive}
-                className="px-5 py-2.5 rounded-full btn-brand text-xs font-black shadow-md active:scale-95 transition cursor-pointer"
+                className="px-6 py-2.5 rounded-full btn-brand text-xs font-black shadow-lg active:scale-95 transition cursor-pointer"
               >
-                🎙️ Birinchi Jonli Efirni Ochish
+                + Birinchi Jonli Efirni Ochish
               </button>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-3">
             {rooms.map((r) => (
               <button
                 key={r.id}
                 onClick={() => openRoom(r)}
-                className="group relative aspect-[4/5] rounded-3xl overflow-hidden text-left bg-slate-900 active:scale-[0.98] transition flex flex-col justify-between p-2.5 shadow-lg border-2 border-white/75"
+                className="group relative aspect-[4/5] rounded-3xl overflow-hidden text-left bg-slate-900 active:scale-[0.98] transition-all duration-300 flex flex-col justify-between p-2.5 shadow-[0_14px_30px_-8px_rgba(15,23,42,0.28)] hover:shadow-[0_18px_36px_-8px_rgba(255,45,104,0.3)] border-2 border-white/85 cursor-pointer"
               >
                 <img
                   src={r.hostAvatar || getStageWallpaper(r.theme)}

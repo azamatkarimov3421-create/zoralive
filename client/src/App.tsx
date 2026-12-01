@@ -59,21 +59,29 @@ const SitePasswordGate: React.FC<{ children: React.ReactNode }> = ({ children })
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 relative overflow-hidden">
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4 relative overflow-hidden">
       <div className="pointer-events-none select-none fixed inset-0 overflow-hidden z-0">
-        <div className="absolute -top-24 left-1/2 -translate-x-[240px] w-80 h-80 rounded-full bg-rose-400/24 blur-3xl" />
-        <div className="absolute top-1/3 left-1/2 translate-x-[40px] w-80 h-80 rounded-full bg-sky-400/26 blur-3xl" />
-        <div className="absolute bottom-[-80px] left-1/2 -translate-x-[160px] w-80 h-80 rounded-full bg-violet-400/22 blur-3xl" />
+        <div className="absolute -top-28 left-1/2 -translate-x-[220px] w-80 h-80 rounded-full bg-rose-500/25 blur-[110px]" />
+        <div className="absolute top-1/2 left-1/2 translate-x-[20px] w-80 h-80 rounded-full bg-indigo-500/25 blur-[110px]" />
+        <div className="absolute -bottom-24 left-1/2 -translate-x-[120px] w-72 h-72 rounded-full bg-amber-400/18 blur-[100px]" />
       </div>
 
-      <div className="relative z-10 w-full max-w-xs bg-white/80 backdrop-blur-2xl border-2 border-white rounded-3xl p-6 shadow-2xl space-y-4 text-center">
-        <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-500/12 border border-rose-200/80 flex items-center justify-center shadow-inner">
-          <Power className="w-8 h-8 text-rose-600" />
+      <div className="relative z-10 w-full max-w-xs bg-slate-900/75 backdrop-blur-2xl border border-white/18 rounded-3xl p-6 shadow-[0_24px_64px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.2)] space-y-5 text-center">
+        <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
+          <span className="absolute inset-0 rounded-2xl bg-rose-500/25 blur-md animate-pulse" />
+          <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-500/25 to-rose-600/10 border border-rose-400/40 flex items-center justify-center shadow-inner">
+            <Power className="w-8 h-8 text-rose-400" />
+          </div>
         </div>
-        <div className="space-y-1">
-          <h1 className="text-lg font-black text-slate-900">Baza o‘chiq</h1>
-          <p className="text-xs font-semibold text-slate-500">
-            ZoraLive bazasi hozircha o‘chirilgan. Yoqish uchun kodni kiriting.
+
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/30 text-[10px] font-black tracking-wider uppercase text-rose-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+            <span>ZoraLive</span>
+          </div>
+          <h1 className="text-xl font-black text-white tracking-tight">Baza o‘chiq</h1>
+          <p className="text-xs font-medium text-slate-300/80 leading-relaxed">
+            Tizim bazasi hozircha o‘chirilgan. Faollashtirish uchun yoqish kodini kiriting.
           </p>
         </div>
 
@@ -91,8 +99,8 @@ const SitePasswordGate: React.FC<{ children: React.ReactNode }> = ({ children })
           </button>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3">
-            <div className="flex items-center gap-2 bg-white/90 border border-slate-200 rounded-2xl px-3.5 py-2.5">
-              <KeyRound className="w-4 h-4 text-[#ff3366] shrink-0" />
+            <div className="flex items-center gap-2 bg-white/10 border border-white/20 focus-within:border-rose-400/70 rounded-2xl px-3.5 py-2.5 transition">
+              <KeyRound className="w-4 h-4 text-rose-400 shrink-0" />
               <input
                 type="password"
                 inputMode="numeric"
@@ -103,11 +111,11 @@ const SitePasswordGate: React.FC<{ children: React.ReactNode }> = ({ children })
                   if (error) setError('');
                 }}
                 placeholder="Yoqish kodini kiriting"
-                className="flex-1 bg-transparent text-sm font-black tracking-widest text-slate-900 focus:outline-none"
+                className="flex-1 bg-transparent text-sm font-black tracking-widest text-white placeholder:text-slate-400 placeholder:tracking-normal focus:outline-none"
               />
             </div>
 
-            {error && <div className="text-xs font-extrabold text-rose-600">{error}</div>}
+            {error && <div className="text-xs font-extrabold text-rose-400">{error}</div>}
 
             <button
               type="submit"

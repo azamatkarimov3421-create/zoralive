@@ -88,19 +88,23 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({ open, onClose,
       <form
         onSubmit={submit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white/90 backdrop-blur-2xl rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border-2 border-white space-y-3.5"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white/92 backdrop-blur-2xl rounded-t-3xl sm:rounded-3xl p-5 shadow-[0_24px_60px_rgba(15,23,42,0.3)] border-2 border-white space-y-4"
       >
+        <div className="w-10 h-1 rounded-full bg-slate-300/80 mx-auto -mt-1 sm:hidden" />
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-extrabold text-slate-900">Yangi xona</h3>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer">
+          <div>
+            <h3 className="text-base font-black text-slate-900">Yangi xona ochish</h3>
+            <p className="text-[11px] font-semibold text-slate-500">Ovozli yoki jonli video efir yarating</p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-full bg-slate-100/90 hover:bg-slate-200 text-slate-600 cursor-pointer transition">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           {[
-            { id: 'VOICE', label: 'Ovozli', icon: Mic },
-            { id: 'VIDEO', label: 'Video', icon: Video },
+            { id: 'VOICE', label: 'Ovozli xona', icon: Mic },
+            { id: 'VIDEO', label: 'Video efir', icon: Video },
           ].map((item) => {
             const Icon = item.icon;
             const active = type === item.id;
@@ -109,14 +113,14 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({ open, onClose,
                 key={item.id}
                 type="button"
                 onClick={() => setType(item.id as any)}
-                className={`py-2.5 rounded-2xl border flex flex-col items-center gap-1 transition cursor-pointer ${
+                className={`py-3 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition cursor-pointer ${
                   active
-                    ? 'bg-rose-50 border-[#ff3366] text-[#ff3366]'
-                    : 'bg-slate-50 border-slate-200 text-slate-600'
+                    ? 'bg-gradient-to-br from-[#ff2464]/12 to-amber-400/12 border-[#ff2464] text-[#ff2464] shadow-sm'
+                    : 'bg-slate-50/90 border-slate-200/80 text-slate-600 hover:bg-white'
                 }`}
               >
                 <Icon className="w-5 h-5" />
-                <span className="text-xs font-bold">{item.label}</span>
+                <span className="text-xs font-black">{item.label}</span>
               </button>
             );
           })}

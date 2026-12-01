@@ -17,14 +17,19 @@ export const GamesPage: React.FC = () => {
       </header>
 
       <main className="px-4 pt-12 max-w-md mx-auto">
-        <div className="card-white rounded-3xl p-8 text-center space-y-2">
-          <div className="w-14 h-14 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
-            <Gamepad2 className="w-7 h-7" />
+        <div className="card-white rounded-3xl p-8 text-center space-y-3">
+          <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
+            <span className="absolute inset-0 rounded-2xl bg-indigo-400/20 blur-md" />
+            <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-100 to-indigo-50 border border-white text-indigo-500 flex items-center justify-center shadow-inner">
+              <Gamepad2 className="w-8 h-8" />
+            </div>
           </div>
-          <h2 className="text-sm font-black text-slate-900">O‘yin maydoni bo‘sh</h2>
-          <p className="text-xs font-semibold text-slate-500">
-            Hozircha hech qanday o‘yin qo‘shilmagan.
-          </p>
+          <div className="space-y-1">
+            <h2 className="text-sm font-black text-slate-900">O‘yin maydoni bo‘sh</h2>
+            <p className="text-xs font-semibold text-slate-500">
+              Hozircha hech qanday o‘yin qo‘shilmagan.
+            </p>
+          </div>
         </div>
       </main>
     </div>
