@@ -94,6 +94,10 @@ const AppShell: React.FC = () => {
     return <Navigate to="/login" replace />;
   }
 
+  if (user && isAuthRoute && !location.search.includes('switch=1')) {
+    return <Navigate to="/" replace />;
+  }
+
   return (
     <div className="min-h-screen flex justify-center relative overflow-x-clip">
       {/* Global Aurora Crystal Orbs sitting outside phone shell so sticky & fixed modals never break */}

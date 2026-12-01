@@ -28,12 +28,9 @@ export const AuthPage: React.FC = () => {
 
   const isEmail = identifier.includes('@');
 
-  // Auto-redirect after OAuth callback completes (implicit hash OR PKCE code)
+  // Immediately enter app as soon as user session is authenticated (unless switching accounts)
   useEffect(() => {
-    if (
-      user &&
-      (window.location.hash.includes('access_token') || window.location.search.includes('code='))
-    ) {
+    if (user && !window.location.search.includes('switch=1')) {
       navigate('/', { replace: true });
     }
   }, [user, navigate]);

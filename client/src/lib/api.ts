@@ -377,7 +377,8 @@ async function executeMockRequest<T>(rawPath: string, options: RequestInit): Pro
         occupiedSeats: 1,
       };
       mockRooms.unshift(newRoom);
-      createRoomInSupabase(currentUser, newRoom.title, newRoom.type, newRoom.id);
+      saveLocalDb();
+      await createRoomInSupabase(currentUser, newRoom.title, newRoom.type, newRoom.id);
       return { room: newRoom } as unknown as T;
     }
 
@@ -399,7 +400,28 @@ async function executeMockRequest<T>(rawPath: string, options: RequestInit): Pro
     if (roomIdMatch) {
       const rId = roomIdMatch[1];
       const supaRoom = await fetchRoomByIdFromSupabase(rId);
-      const found = supaRoom || mockRooms.find((r) => r.id === rId) || mockRooms[0];
+      const found = supaRoom || mockRooms.find((r) => r.id === rId) || {
+        id: rId,
+        roomNumber: 8801,
+        title: `${currentUser.displayName} xonasi`,
+        type: 'VOICE' as const,
+        theme: 'light',
+        cover: currentUser.avatar || '/assets/stage-palace.jpg',
+        country: currentUser.country || 'UZ',
+        hostId: currentUser.id,
+        hostName: currentUser.displayName,
+        hostAvatar: currentUser.avatar,
+        hostFrame: currentUser.activeFrame || '',
+        hostVip: currentUser.vipLevel || 0,
+        hostUid: currentUser.uid,
+        seatCount: 8,
+        isLive: true,
+        isFeatured: true,
+        totalGifts: 0,
+        viewerCount: 1,
+        hasPk: false,
+        occupiedSeats: 1,
+      };
       return {
         room: {
           ...found,
@@ -420,6 +442,13 @@ async function executeMockRequest<T>(rawPath: string, options: RequestInit): Pro
     const q = (params.get('q') || '').toLowerCase().trim();
     const onlyFollowing = params.get('following') === '1';
 
+    if (onlyFollowing) {
+      const cloudFollows = await fetchFollowsFromSupabase(currentUser.id);
+      if (cloudFollows.length > 0) {
+        mockFollows = new Set(cloudFollows);
+      }
+    }
+
     const supaRooms = await fetchRoomsFromSupabase();
     let list = supaRooms !== null ? supaRooms : [...mockRooms];
     if (onlyFollowing) list = list.filter((r) => mockFollows.has(r.hostId));
@@ -435,13 +464,22 @@ async function executeMockRequest<T>(rawPath: string, options: RequestInit): Pro
     return { rooms: list } as unknown as T;
   }
 
-  // 3. Store & Gifts (All open & free)
+  // 3. Store & Gifts (Full MOCK_GIFTS with all 10 Mythic Dragons + custom Supabase gifts)
   if (path === '/store/gifts') {
+    const baseGifts = MOCK_GIFTS.map((g) => ({ ...g, price: 0 }));
     const liveGifts = await fetchGiftsFromSupabase();
     if (liveGifts && liveGifts.length > 0) {
-      return { gifts: liveGifts.map((g: any) => ({ ...g, price: 0 })) } as unknown as T;
+      const knownNames = new Set(baseGifts.map((b) => b.name_uz.toLowerCase()));
+      const extra = liveGifts
+        .filter((lg: any) => !knownNames.has(String(lg.name_uz || '').toLowerCase()))
+        .map((lg: any) => ({
+          ...lg,
+          icon: String(lg.icon || '').startsWith('/') ? '🎁' : lg.icon || '🎁',
+          price: 0,
+        }));
+      return { gifts: [...baseGifts, ...extra] } as unknown as T;
     }
-    return { gifts: MOCK_GIFTS.map((g) => ({ ...g, price: 0 })) } as unknown as T;
+    return { gifts: baseGifts } as unknown as T;
   }
 
   if (path === '/store/items') {

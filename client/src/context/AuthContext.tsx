@@ -69,6 +69,10 @@ async function syncBackendJwt(profile: User): Promise<string> {
 
 const AUTH_SCHEMA_KEY = 'zoralive_auth_v2';
 
+// Capture initial OAuth callback tokens synchronously BEFORE Supabase SDK mutates window.location
+const BOOT_HASH = typeof window !== 'undefined' ? window.location.hash : '';
+const BOOT_SEARCH = typeof window !== 'undefined' ? window.location.search : '';
+
 function purgeLegacyDemoCacheIfNeeded(): User | null {
   try {
     const tok = getToken();
@@ -214,6 +218,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (isSupabaseConfigured) {
+          // 1. Explicitly process OAuth implicit hash (#access_token=...) or PKCE (?code=...) captured at boot
+          if (BOOT_HASH.includes('access_token=')) {
+            const hp = new URLSearchParams(BOOT_HASH.replace(/^#/, ''));
+            const at = hp.get('access_token');
+            const rt = hp.get('refresh_token');
+            if (at && rt) {
+              const { data } = await supabase.auth.setSession({
+                access_token: at,
+                refresh_token: rt,
+              });
+              if (typeof window !== 'undefined') {
+                window.history.replaceState({}, document.title, '/');
+              }
+              if (data?.user) {
+                await handleSupabaseAuthUser(data.user, undefined, false);
+                if (mounted) setLoading(false);
+                return;
+              }
+            }
+          } else if (BOOT_SEARCH.includes('code=')) {
+            const qp = new URLSearchParams(BOOT_SEARCH);
+            const code = qp.get('code');
+            if (code) {
+              const { data } = await supabase.auth.exchangeCodeForSession(code);
+              if (typeof window !== 'undefined') {
+                window.history.replaceState({}, document.title, '/');
+              }
+              if (data?.user) {
+                await handleSupabaseAuthUser(data.user, undefined, false);
+                if (mounted) setLoading(false);
+                return;
+              }
+            }
+          }
+
+          // 2. Check existing active Supabase session
           const {
             data: { session },
           } = await supabase.auth.getSession();
@@ -334,7 +374,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const nativeApk = isNativeAndroidApp();
       const redirectTarget = nativeApk
         ? 'https://zoralive.vercel.app/?apk_return=1'
-        : window.location.origin;
+        : `${window.location.origin}/`;
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',

@@ -1169,13 +1169,12 @@ export const VoiceRoomPage: React.FC = () => {
               </button>
 
               <button
-                onClick={async () => {
-                  const r = window.prompt('Shikoyat sababi:');
-                  if (!r || !roomId) return;
-                  await api(`/rooms/${roomId}/report`, { method: 'POST', body: JSON.stringify({ reason: r }) });
-                  toast('Yuborildi', 'success');
-                  setToolsOpen(false);
-                }}
+                      onClick={async () => {
+                        if (!roomId) return;
+                        await api(`/rooms/${roomId}/report`, { method: 'POST', body: JSON.stringify({ reason: 'Qoida buzilishi' }) });
+                        toast('Shikoyat yuborildi ✓', 'success');
+                        setToolsOpen(false);
+                      }}
                 className="py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5"
               >
                 <Flag className="w-3.5 h-3.5" /> Shikoyat

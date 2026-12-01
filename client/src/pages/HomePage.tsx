@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Coins, Users, Shield, RefreshCw, Swords, Search, X, Crown, Plus, Lock, KeyRound } from 'lucide-react';
+import { Coins, Users, Shield, RefreshCw, Swords, Search, X, Crown, Plus, Lock, KeyRound, Trophy, MessageCircle } from 'lucide-react';
 import { api } from '../lib/api';
-import { fetchRoomsFromSupabase } from '../lib/supabaseSync';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { getRoomSettings } from '../lib/roomSettings';
 import { useAuth } from '../context/AuthContext';
@@ -35,26 +34,11 @@ export const HomePage: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => {
     try {
       const base = filter === 'FOLLOWING' ? '?following=1' : `?type=${filter}`;
       const qs = q.trim() ? `${base}&q=${encodeURIComponent(q.trim())}` : base;
-      const [res, supaRooms] = await Promise.all([
-        api<{ rooms: RoomSummary[] }>(`/rooms${qs}`).catch(() => ({ rooms: [] as RoomSummary[] })),
-        fetchRoomsFromSupabase().catch(() => null),
-      ]);
-      const source = supaRooms !== null ? supaRooms : res.rooms || [];
-      const combined: RoomSummary[] = [];
+      const res = await api<{ rooms: RoomSummary[] }>(`/rooms${qs}`).catch(() => ({ rooms: [] as RoomSummary[] }));
       const seen = new Set<string>();
-      for (const r of source) {
+      const combined: RoomSummary[] = [];
+      for (const r of res.rooms || []) {
         if (seen.has(r.id)) continue;
-        if (filter !== 'ALL' && filter !== 'FOLLOWING' && r.type !== filter) continue;
-        if (q.trim()) {
-          const ql = q.trim().toLowerCase();
-          if (
-            !r.title.toLowerCase().includes(ql) &&
-            !r.hostName.toLowerCase().includes(ql) &&
-            !String(r.roomNumber).includes(ql)
-          ) {
-            continue;
-          }
-        }
         seen.add(r.id);
         combined.push(r);
       }
@@ -165,6 +149,22 @@ export const HomePage: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => {
                 <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
               </button>
             )}
+
+            <button
+              onClick={() => navigate('/social?tab=rank')}
+              className="p-1.5 rounded-full bg-amber-50 border border-amber-200/80 text-amber-600 hover:bg-amber-100 shadow-2xs transition cursor-pointer"
+              title="Top Reyting"
+            >
+              <Trophy className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => navigate('/social?tab=chat')}
+              className="p-1.5 rounded-full bg-white/75 border border-white/90 text-slate-700 hover:bg-white shadow-2xs transition cursor-pointer"
+              title="Xabarlar va Ijtimoiy markaz"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+            </button>
 
             <button
               onClick={() => {
@@ -280,21 +280,36 @@ export const HomePage: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => {
         ) : rooms.length === 0 ? (
           <div className="py-12 px-5 text-center space-y-3.5 card-white rounded-3xl">
             <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-[#ff2464]/15 to-amber-400/20 border border-white flex items-center justify-center text-2xl shadow-inner">
-              🎙️
+              {filter === 'FOLLOWING' ? '👥' : '🎙️'}
             </div>
             <div className="space-y-1">
-              <div className="text-sm font-black text-slate-900">Hozircha jonli efir xonalari yo‘q</div>
+              <div className="text-sm font-black text-slate-900">
+                {filter === 'FOLLOWING'
+                  ? 'Obuna bo‘lganlaringiz hozir efirda emas'
+                  : 'Hozircha jonli efir xonalari yo‘q'}
+              </div>
               <p className="text-[11.5px] font-semibold text-slate-500">
-                Birinchi bo‘lib ovozli yoki video xona ochib, do‘stlaringizni taklif qiling
+                {filter === 'FOLLOWING'
+                  ? 'Yangi boshlovchi va do‘stlarni topib obuna bo‘ling'
+                  : 'Birinchi bo‘lib ovozli yoki video xona ochib, do‘stlaringizni taklif qiling'}
               </p>
             </div>
-            {onGoLive && (
+            {filter === 'FOLLOWING' ? (
               <button
-                onClick={onGoLive}
+                onClick={() => navigate('/social?tab=people')}
                 className="px-6 py-2.5 rounded-full btn-brand text-xs font-black shadow-lg active:scale-95 transition cursor-pointer"
               >
-                + Birinchi Jonli Efirni Ochish
+                👥 Do‘stlarni topish
               </button>
+            ) : (
+              onGoLive && (
+                <button
+                  onClick={onGoLive}
+                  className="px-6 py-2.5 rounded-full btn-brand text-xs font-black shadow-lg active:scale-95 transition cursor-pointer"
+                >
+                  + Birinchi Jonli Efirni Ochish
+                </button>
+              )
             )}
           </div>
         ) : (

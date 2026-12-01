@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Trophy, MessageCircle, Users, Send, ArrowLeft, Search, Heart, Image as ImageIcon, Flame } from 'lucide-react';
 import { api } from '../lib/api';
 import { fetchAllProfilesFromSupabase } from '../lib/supabaseSync';
@@ -32,8 +32,13 @@ function compressImage(file: File, maxDim = 720): Promise<string> {
 
 export const SocialPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, toast } = useAuth();
-  const [section, setSection] = useState<'rank' | 'moments' | 'chat' | 'people'>('rank');
+  const initialTab = searchParams.get('tab');
+  const initialPeerId = searchParams.get('peer');
+  const [section, setSection] = useState<'rank' | 'moments' | 'chat' | 'people'>(
+    initialTab === 'moments' || initialTab === 'chat' || initialTab === 'people' ? initialTab : 'rank'
+  );
   const [rankType, setRankType] = useState<'wealth' | 'charm' | 'agency'>('wealth');
   const [rankUsers, setRankUsers] = useState<User[]>([]);
   const [rankAgencies, setRankAgencies] = useState<any[]>([]);
@@ -142,6 +147,21 @@ export const SocialPage: React.FC = () => {
     }, 1000);
     return () => window.clearInterval(dmTimer);
   }, [section, activePeer?.id]);
+
+  useEffect(() => {
+    const reqTab = searchParams.get('tab');
+    if (reqTab === 'rank' || reqTab === 'moments' || reqTab === 'chat' || reqTab === 'people') {
+      setSection(reqTab);
+    }
+    if (initialPeerId) {
+      fetchAllProfilesFromSupabase()
+        .then((all) => {
+          const found = all.find((p) => p.id === initialPeerId);
+          if (found) openChat(found);
+        })
+        .catch(() => {});
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     dmEndRef.current?.scrollIntoView({ behavior: 'smooth' });
