@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ShoppingBag, Coins, Sparkles, History, X } from 'lucide-react';
+import { ShoppingBag, Coins, History, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { MythicVaultSection } from '../components/MythicVaultSection';
@@ -105,25 +105,7 @@ export const ShopPage: React.FC = () => {
         </div>
       )}
 
-      {/* Highlights Banner */}
-      <div className="rounded-3xl p-4 bg-gradient-to-r from-slate-950/90 via-purple-950/88 to-indigo-950/90 backdrop-blur-xl text-white border-2 border-amber-300/40 flex items-center justify-between gap-3 shadow-lg">
-        <div className="space-y-0.5">
-          <div className="text-[10px] font-black text-amber-300 uppercase tracking-wider flex items-center gap-1">
-            <Sparkles className="w-3 h-3 text-amber-300 animate-pulse" />
-            <span>VIP Panellar & Ajdarho</span>
-          </div>
-          <div className="text-xs font-extrabold text-white">
-            VIP 1–12 panellar va afsonaviy Xaldris ajdarhosini tekinga yoqing
-          </div>
-        </div>
-        <div className="text-right shrink-0">
-          <span className="px-2.5 py-1 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow">
-            100% Tekin
-          </span>
-        </div>
-      </div>
-
-      {/* Main Interactive Shop: MythicVaultSection */}
+      {/* Main Interactive Shop: MythicVaultSection (Zero duplicate banner) */}
       {loading ? (
         <div className="py-12 text-center text-xs font-bold text-slate-400 animate-pulse">
           Savdo buyumlari yuklanmoqda...

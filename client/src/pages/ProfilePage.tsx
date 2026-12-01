@@ -556,15 +556,6 @@ export const ProfilePage: React.FC = () => {
                   <Copy className="w-3 h-3 text-white/85" />
                 </button>
                 <span className="text-base leading-none">{countryFlag}</span>
-                {user.role && user.role !== 'USER' && (
-                  <button
-                    type="button"
-                    onClick={() => navigate('/staff-panel')}
-                    className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-fuchsia-600/85 to-indigo-600/85 border border-fuchsia-300/60 text-[10px] font-black text-white shadow-sm cursor-pointer"
-                  >
-                    🛡️ {user.role}
-                  </button>
-                )}
               </div>
 
               {user.bio && (
@@ -573,21 +564,11 @@ export const ProfilePage: React.FC = () => {
                 </p>
               )}
 
-              <div className="relative z-30 flex items-center justify-center gap-2 mt-2.5 flex-wrap">
-                <div className="inline-flex items-center justify-center gap-3 px-3.5 py-1 rounded-full bg-black/45 border border-white/15 backdrop-blur-md text-xs text-white/90 font-semibold">
-                  <span>
-                    <b className="text-white font-black">{user.followersCount ?? 0}</b> obunachi
-                  </span>
-                  <span className="w-1 h-1 rounded-full bg-white/45" />
-                  <span>
-                    <b className="text-white font-black">{user.followingCount ?? 0}</b> obuna
-                  </span>
-                </div>
-
+              <div className="relative z-30 flex items-center justify-center gap-2 mt-2.5">
                 <button
                   type="button"
                   onClick={() => setShowThemes((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/50 hover:bg-black/70 border border-white/25 backdrop-blur-md text-[11px] font-black text-white transition active:scale-95 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-black/50 hover:bg-black/70 border border-white/25 backdrop-blur-md text-[11px] font-black text-white transition active:scale-95 cursor-pointer"
                 >
                   <span>{dragonTheme.emoji}</span>
                   <span>{dragonTheme.shortUz}</span>
@@ -689,15 +670,6 @@ export const ProfilePage: React.FC = () => {
                 <span className="text-base leading-none" title={user.country || 'UZ'}>
                   {countryFlag}
                 </span>
-                {user.role && user.role !== 'USER' && (
-                  <button
-                    type="button"
-                    onClick={() => navigate('/staff-panel')}
-                    className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-fuchsia-600/85 to-indigo-600/85 border border-fuchsia-300/60 text-[10px] font-black text-white shadow-sm cursor-pointer"
-                  >
-                    🛡️ {user.role}
-                  </button>
-                )}
                 {agencyData?.myAgency && (
                   <span className="px-2.5 py-0.5 rounded-full bg-purple-600/70 border border-purple-300/50 text-[10px] font-black text-white">
                     Agency: {agencyData.myAgency.code}
@@ -754,31 +726,23 @@ export const ProfilePage: React.FC = () => {
           {/* SECTION 1: MEN HAQIMDA */}
           {mainSection === 'about' && (
             <div className="space-y-3.5">
-              {/* CP + Shop Banner Card (matching bottom of reference screenshot) */}
-              <div className="rounded-3xl bg-gradient-to-br from-sky-500/20 via-indigo-600/20 to-fuchsia-500/20 border border-sky-300/30 p-3 space-y-2.5">
+              {/* CP + VIP Status Card (Single Do'kon button, zero duplicate) */}
+              <div className="rounded-3xl bg-gradient-to-br from-sky-500/20 via-indigo-600/20 to-fuchsia-500/20 border border-sky-300/30 p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <button
                     type="button"
                     onClick={() => setCpHelpOpen((v) => !v)}
                     className="flex items-center gap-1.5 text-xs font-black text-white cursor-pointer"
                   >
-                    <span>CP</span>
+                    <span>CP & VIP</span>
                     <HelpCircle className="w-3.5 h-3.5 text-white/75" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/shop')}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-[11px] font-black text-white transition cursor-pointer"
-                    title="Savdo do‘koniga o‘tish"
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Do‘kon</span>
-                  </button>
+                  <span className="text-[10px] font-black text-emerald-300">Tekin faollashtirish</span>
                 </div>
 
                 {cpHelpOpen && (
                   <p className="text-[11px] font-semibold text-white/80 bg-black/30 rounded-xl px-3 py-1.5">
-                    Do‘kon bo‘limidan VIP 1–12 imtiyozlar, ramkalar va afsonaviy Xaldris ajdarhosini tekinga oling.
+                    Savdo markazidan VIP 1–12 ramkalar va afsonaviy Xaldris ajdarhosini tekinga yoqing.
                   </p>
                 )}
 
@@ -787,25 +751,26 @@ export const ProfilePage: React.FC = () => {
                     <Avatar src={user.avatar} name={user.displayName} size="md" frame={user.activeFrame} vipLevel={user.vipLevel} />
                     <div className="min-w-0">
                       <div className="text-xs font-black text-white truncate">
-                        {hasDragon ? '🐉 Xaldris faol' : 'Savdo va VIP markazi'}
+                        {hasDragon ? '🐉 Xaldris faol' : 'VIP va Ajdarho'}
                       </div>
                       <div className="text-[10.5px] font-semibold text-white/70 truncate">
-                        {user.vipLevel > 0 ? `VIP ${user.vipLevel} • Maxsus ramka va chat` : 'VIP 1–12 va Xaldris ajdarhosi tekin'}
+                        {user.vipLevel > 0 ? `VIP ${user.vipLevel} • Maxsus ramka va chat` : 'VIP 1–12 va Xaldris tekin'}
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => navigate('/shop')}
-                    className="px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-[10.5px] font-black shrink-0 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-[11px] font-black shrink-0 flex items-center gap-1 cursor-pointer"
                   >
-                    Ochish →
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>Do‘kon</span>
                   </button>
                 </div>
               </div>
 
-              {/* Appointed Staff Panel Shortcut */}
-              {user.role && user.role !== 'USER' && (
+              {/* Subordinate Staff Panel Shortcut (Non-Owner staff only; Owner already has Ega Paneli at top) */}
+              {user.role && user.role !== 'USER' && user.role !== 'OWNER' && (
                 <button
                   type="button"
                   onClick={() => navigate('/staff-panel')}
