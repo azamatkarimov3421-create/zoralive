@@ -9,6 +9,7 @@ import {
   mapDbUser,
 } from '../lib/supabaseSync';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { isNativeAndroidApp, openExternalUrl, consumePendingOAuthUrl } from '../lib/nativeBridge';
 import { Lang, User } from '../types';
 import { translations } from '../i18n/translations';
 
@@ -250,9 +251,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     });
 
+    // Native Android APK deep-link OAuth return handler (uz.zoralive.social://auth-callback)
+    const processNativeOAuthReturn = async (rawUrl: string) => {
+      if (!rawUrl || !rawUrl.includes('auth-callback')) return;
+      try {
+        const hashIdx = rawUrl.indexOf('#');
+        const queryIdx = rawUrl.indexOf('?');
+        const hashParams = new URLSearchParams(hashIdx >= 0 ? rawUrl.slice(hashIdx + 1) : '');
+        const queryParams = new URLSearchParams(
+          queryIdx >= 0 ? rawUrl.slice(queryIdx + 1, hashIdx >= 0 ? hashIdx : undefined) : ''
+        );
+        const accessToken = hashParams.get('access_token') || queryParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token') || queryParams.get('refresh_token');
+        const code = queryParams.get('code');
+
+        if (accessToken && refreshToken) {
+          const { data } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (data?.user) {
+            await handleSupabaseAuthUser(data.user, undefined, false);
+          }
+        } else if (code) {
+          const { data } = await supabase.auth.exchangeCodeForSession(code);
+          if (data?.user) {
+            await handleSupabaseAuthUser(data.user, undefined, false);
+          }
+        }
+      } catch (e) {
+        console.warn('Native OAuth return error:', e);
+      }
+    };
+
+    const onNativeOAuthEvent = (e: Event) => {
+      const url = (e as CustomEvent<string>).detail;
+      if (url) processNativeOAuthReturn(url);
+    };
+    window.addEventListener('zoralive:oauth-return', onNativeOAuthEvent);
+    const pendingUrl = consumePendingOAuthUrl();
+    if (pendingUrl) processNativeOAuthReturn(pendingUrl);
+
     return () => {
       mounted = false;
       subscription.unsubscribe();
+      window.removeEventListener('zoralive:oauth-return', onNativeOAuthEvent);
     };
   }, [handleSupabaseAuthUser, applyAuthenticatedProfile]);
 
@@ -288,10 +331,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithGoogle = async () => {
     try {
+      const nativeApk = isNativeAndroidApp();
+      const redirectTarget = nativeApk
+        ? 'https://zoralive.vercel.app/?apk_return=1'
+        : window.location.origin;
+
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: redirectTarget,
+          skipBrowserRedirect: nativeApk,
           queryParams: {
             prompt: 'select_account',
             access_type: 'offline',
@@ -300,6 +349,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       if (error) throw error;
       if (data?.url) {
+        if (nativeApk) {
+          openExternalUrl(data.url);
+          return;
+        }
         try {
           if (window.self !== window.top) {
             window.open(data.url, '_blank');

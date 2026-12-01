@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Smartphone, Monitor, Power, KeyRound } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -7,6 +7,7 @@ import { BottomNav } from './components/BottomNav';
 import { FloatingVoiceBar } from './components/FloatingVoiceBar';
 import { CreateRoomModal } from './components/CreateRoomModal';
 import { isGateSessionValid, verifyGatePin } from './lib/security';
+import { exitAndroidApp, isNativeAndroidApp, setKeepScreenOn } from './lib/nativeBridge';
 
 const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
@@ -132,11 +133,45 @@ const SitePasswordGate: React.FC<{ children: React.ReactNode }> = ({ children })
 };
 
 const AppShell: React.FC = () => {
-  const { user, loading } = useAuth();
+  const { user, loading, toast } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [createOpen, setCreateOpen] = useState(false);
   const [wideMode, setWideMode] = useState(false);
+  const lastBackPressRef = useRef<number>(0);
+
+  const isAdminRoute = location.pathname.startsWith('/admin');
+  const isAuthRoute = location.pathname === '/login' || location.pathname === '/auth';
+  const isRoomRoute = location.pathname.startsWith('/voice/') || location.pathname.startsWith('/video/');
+
+  // Keep phone screen awake during live Voice / Video rooms
+  useEffect(() => {
+    setKeepScreenOn(isRoomRoute);
+    return () => setKeepScreenOn(false);
+  }, [isRoomRoute]);
+
+  // Wire Android hardware/gesture Back button seamlessly into React Router
+  useEffect(() => {
+    const onAndroidBack = () => {
+      if (createOpen) {
+        setCreateOpen(false);
+        return;
+      }
+      if (location.pathname !== '/' && location.pathname !== '/login') {
+        navigate(-1);
+        return;
+      }
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        exitAndroidApp();
+      } else {
+        lastBackPressRef.current = now;
+        toast('Chiqish uchun yana bir marta bosing', 'info');
+      }
+    };
+    window.addEventListener('zoralive:android-back', onAndroidBack);
+    return () => window.removeEventListener('zoralive:android-back', onAndroidBack);
+  }, [createOpen, location.pathname, navigate, toast]);
 
   if (loading) {
     return (
@@ -145,10 +180,6 @@ const AppShell: React.FC = () => {
       </div>
     );
   }
-
-  const isAdminRoute = location.pathname.startsWith('/admin');
-  const isAuthRoute = location.pathname === '/login' || location.pathname === '/auth';
-  const isRoomRoute = location.pathname.startsWith('/voice/') || location.pathname.startsWith('/video/');
 
   if (isAdminRoute) {
     return (
@@ -189,7 +220,11 @@ const AppShell: React.FC = () => {
 
       <div
         className={`w-full min-h-screen bg-white/15 flex flex-col relative z-10 shadow-[0_0_60px_rgba(15,23,42,0.12)] ${
-          wideMode ? 'max-w-3xl' : 'max-w-[430px] md:border-x-2 md:border-white/75'
+          isNativeAndroidApp()
+            ? 'max-w-none'
+            : wideMode
+            ? 'max-w-3xl'
+            : 'max-w-[430px] md:border-x-2 md:border-white/75'
         }`}
       >
         {/* Persistent Voice Room Bar across World / Jang / Market / Profile (Section 8) */}
@@ -228,16 +263,59 @@ const AppShell: React.FC = () => {
   );
 };
 
+const ApkOAuthBounce: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const isApkReturn =
+    typeof window !== 'undefined' &&
+    !isNativeAndroidApp() &&
+    window.location.search.includes('apk_return=1') &&
+    (window.location.hash.includes('access_token=') || window.location.search.includes('code='));
+
+  const deepLink =
+    typeof window !== 'undefined'
+      ? `uz.zoralive.social://auth-callback${window.location.search}${window.location.hash}`
+      : '';
+
+  useEffect(() => {
+    if (isApkReturn && deepLink) {
+      window.location.replace(deepLink);
+    }
+  }, [isApkReturn, deepLink]);
+
+  if (isApkReturn) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-5">
+        <div className="w-full max-w-xs bg-slate-900/85 border border-white/15 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <img src="/icon.svg" alt="ZoraLive" className="w-14 h-14 mx-auto rounded-2xl shadow-lg" />
+          <div className="space-y-1">
+            <h1 className="text-lg font-black">Google kirish tasdiqlandi</h1>
+            <p className="text-xs text-slate-300">ZoraLive ilovasiga avtomatik qaytilmoqda...</p>
+          </div>
+          <a
+            href={deepLink}
+            className="block w-full py-3 rounded-full btn-brand text-sm font-black shadow-lg"
+          >
+            📱 Ilovaga qaytish
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+};
+
 export default function App() {
   return (
-    <SitePasswordGate>
-      <BrowserRouter>
-        <AuthProvider>
-          <WorldProvider>
-            <AppShell />
-          </WorldProvider>
-        </AuthProvider>
-      </BrowserRouter>
-    </SitePasswordGate>
+    <ApkOAuthBounce>
+      <SitePasswordGate>
+        <BrowserRouter>
+          <AuthProvider>
+            <WorldProvider>
+              <AppShell />
+            </WorldProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </SitePasswordGate>
+    </ApkOAuthBounce>
   );
 }

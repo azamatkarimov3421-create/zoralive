@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Compass, Gamepad2, Plus, ShoppingBag, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { hapticTap } from '../lib/nativeBridge';
 
 export const BottomNav: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => {
   const location = useLocation();
@@ -13,6 +14,7 @@ export const BottomNav: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => 
   const isDarkDragonProfile = location.pathname === '/profile';
 
   const triggerWaterTap = (key: string) => {
+    hapticTap();
     if (timerRef.current) window.clearTimeout(timerRef.current);
     setTappedKey(null);
     requestAnimationFrame(() => {
