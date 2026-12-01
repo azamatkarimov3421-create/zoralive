@@ -139,7 +139,7 @@ export const SocialPage: React.FC = () => {
           setDmMessages((prev) => (incoming.length !== prev.length ? incoming : prev));
         })
         .catch(() => {});
-    }, 3000);
+    }, 1000);
     return () => window.clearInterval(dmTimer);
   }, [section, activePeer?.id]);
 

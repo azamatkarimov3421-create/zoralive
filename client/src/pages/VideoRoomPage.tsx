@@ -226,7 +226,7 @@ export const VideoRoomPage: React.FC = () => {
           return changed ? combined.slice(-45) : prev;
         });
       });
-    }, 3000);
+    }, 1000);
 
     const socket = getSocket();
     socket.emit('room:join', { roomId });

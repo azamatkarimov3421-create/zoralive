@@ -285,7 +285,7 @@ export const VoiceRoomPage: React.FC = () => {
       });
     };
     syncRoomMessages();
-    const chatSyncTimer = window.setInterval(syncRoomMessages, 3000);
+    const chatSyncTimer = window.setInterval(syncRoomMessages, 1000);
 
     const unsubSupaChat = subscribeToRoomMessages(roomId, (r: any) => {
       const incoming: RoomChatMessage = {

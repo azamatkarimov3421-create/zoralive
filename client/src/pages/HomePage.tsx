@@ -72,7 +72,7 @@ export const HomePage: React.FC<{ onGoLive?: () => void }> = ({ onGoLive }) => {
       if (document.visibilityState === 'visible') {
         loadRooms(searchQ, true);
       }
-    }, 5000);
+    }, 3000);
     const onVis = () => {
       if (document.visibilityState === 'visible') loadRooms(searchQ, true);
     };
