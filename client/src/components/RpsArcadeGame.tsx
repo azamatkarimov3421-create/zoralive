@@ -44,8 +44,23 @@ import { ARCADE_GAMES_CATALOG, ArcadeGameId, RoyalCardsCoverArt } from '../pages
 
 type SlotMove = 'LEFT' | 'CENTER' | 'RIGHT';
 
+/**
+ * Rich multi-phase state machine supporting BOTH:
+ * - Turn-by-turn sequential play (Dice & Cards: TURN_1 -> ROLLING_1 -> TURN_2 -> ROLLING_2 -> REVEAL)
+ * - Simultaneous mind-game play (Penalty & RPS: CHOOSING -> REVEAL)
+ */
+type DuelPhase =
+  | 'IDLE'
+  | 'TURN_1'
+  | 'ANIM_1'
+  | 'TURN_2'
+  | 'ANIM_2'
+  | 'CHOOSING'
+  | 'REVEAL'
+  | 'MATCH_END';
+
 interface PlayingCard {
-  rank: number; // 6..14 (11=J, 12=Q, 13=K, 14=A)
+  rank: number; // 7..14 (11=J, 12=Q, 13=K, 14=A)
   label: string;
   suit: 'SPADE' | 'HEART' | 'DIAMOND' | 'CLUB';
 }
@@ -98,7 +113,8 @@ interface FloatingFx {
 }
 
 const MAX_HEARTS = 3;
-const ROUND_SECONDS = 5;
+const TURN_SECONDS = 6;
+const SIMUL_SECONDS = 5;
 const GAME_CHAT_ROOM_ID = 'room_madina';
 
 const CHALLENGERS: DuelPlayer[] = [
@@ -134,7 +150,7 @@ const RANKS: Array<{ rank: number; label: string }> = [
 ];
 
 function drawRandomCard(exclude?: PlayingCard[]): PlayingCard {
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 16; attempt++) {
     const r = RANKS[Math.floor(Math.random() * RANKS.length)];
     const s = SUITS[Math.floor(Math.random() * SUITS.length)];
     if (!exclude?.some((c) => c.rank === r.rank && c.suit === s)) {
@@ -148,11 +164,39 @@ function dealThreeCards(): [PlayingCard, PlayingCard, PlayingCard] {
   const c1 = drawRandomCard();
   const c2 = drawRandomCard([c1]);
   const c3 = drawRandomCard([c1, c2]);
-  return [c1, c2, c3];
+  return [c1, c2, c3].sort((a, b) => a.rank - b.rank) as [PlayingCard, PlayingCard, PlayingCard];
+}
+
+function pickSmartBotResponseCard(
+  botHand: [PlayingCard, PlayingCard, PlayingCard],
+  leadCard: PlayingCard | null
+): { card: PlayingCard; idx: number } {
+  if (!leadCard) {
+    // Leading: play middle card or random tactical card
+    const idx = Math.floor(Math.random() * 3);
+    return { card: botHand[idx], idx };
+  }
+  // Responding: pick the lowest card that strictly beats leadCard!
+  let bestWinIdx = -1;
+  for (let i = 0; i < botHand.length; i++) {
+    if (botHand[i].rank > leadCard.rank) {
+      if (bestWinIdx === -1 || botHand[i].rank < botHand[bestWinIdx].rank) {
+        bestWinIdx = i;
+      }
+    }
+  }
+  if (bestWinIdx !== -1) {
+    return { card: botHand[bestWinIdx], idx: bestWinIdx };
+  }
+  // Otherwise dump lowest card to save high royals!
+  let minIdx = 0;
+  for (let i = 1; i < botHand.length; i++) {
+    if (botHand[i].rank < botHand[minIdx].rank) minIdx = i;
+  }
+  return { card: botHand[minIdx], idx: minIdx };
 }
 
 function judgeRps(m1: SlotMove, m2: SlotMove): 'P1' | 'P2' | 'DRAW' {
-  // LEFT = ROCK, CENTER = SCISSORS, RIGHT = PAPER
   if (m1 === m2) return 'DRAW';
   if (
     (m1 === 'LEFT' && m2 === 'CENTER') ||
@@ -164,9 +208,24 @@ function judgeRps(m1: SlotMove, m2: SlotMove): 'P1' | 'P2' | 'DRAW' {
   return 'P2';
 }
 
-// WebAudio Arcade Sound Engine
+// =============================================================================
+// REALISTIC MULTI-INSTRUMENT WEBAUDIO SOUND SYNTHESIZER
+// =============================================================================
 function playArcadeSfx(
-  kind: 'tick' | 'pick' | 'win' | 'lose' | 'draw' | 'chest' | 'match' | 'vs' | 'kick',
+  kind:
+    | 'tick'
+    | 'pick'
+    | 'win'
+    | 'lose'
+    | 'draw'
+    | 'chest'
+    | 'match'
+    | 'vs'
+    | 'whistle'
+    | 'kick'
+    | 'dice_shake'
+    | 'dice_land'
+    | 'card',
   enabled: boolean
 ) {
   if (!enabled || typeof window === 'undefined') return;
@@ -196,13 +255,29 @@ function playArcadeSfx(
       osc.stop(now + start + dur);
     };
 
-    if (kind === 'tick') tone(620, 0, 0.05, 'sine', 0.035);
+    if (kind === 'tick') tone(640, 0, 0.045, 'sine', 0.03);
     else if (kind === 'pick') {
-      tone(540, 0, 0.06, 'triangle', 0.08);
-      tone(820, 0.05, 0.09, 'triangle', 0.08);
+      tone(560, 0, 0.055, 'triangle', 0.08);
+      tone(840, 0.045, 0.08, 'triangle', 0.08);
+    } else if (kind === 'whistle') {
+      // Referee pea-whistle trill!
+      [0, 0.05, 0.1, 0.15].forEach((t, i) => {
+        tone(2750 + (i % 2) * 180, t, 0.055, 'sine', 0.07);
+      });
     } else if (kind === 'kick') {
-      tone(150, 0, 0.11, 'sine', 0.14);
-      tone(95, 0.04, 0.14, 'triangle', 0.12);
+      tone(145, 0, 0.12, 'sine', 0.16);
+      tone(82, 0.03, 0.15, 'triangle', 0.14);
+    } else if (kind === 'dice_shake') {
+      [0, 0.07, 0.14, 0.21, 0.28, 0.35].forEach((t, i) => {
+        tone(900 + (i % 3) * 240, t, 0.035, 'square', 0.035);
+      });
+    } else if (kind === 'dice_land') {
+      tone(420, 0, 0.05, 'triangle', 0.09);
+      tone(580, 0.07, 0.05, 'triangle', 0.07);
+      tone(710, 0.13, 0.06, 'triangle', 0.06);
+    } else if (kind === 'card') {
+      tone(760, 0, 0.045, 'sine', 0.07);
+      tone(1120, 0.03, 0.055, 'triangle', 0.06);
     } else if (kind === 'vs') {
       tone(330, 0, 0.12, 'sawtooth', 0.07);
       tone(440, 0.09, 0.12, 'sawtooth', 0.08);
@@ -228,14 +303,16 @@ function playArcadeSfx(
 }
 
 // =============================================================================
-// 1. REALISTIC 3D SCULPTED HANDS WITH TEAM WRISTBANDS (FOR 'rps')
+// 1. RPS: ULTRA-SCULPTED 3D HANDS + READY PILLS + IMPACT SHOCKWAVE
 // =============================================================================
 const Sculpted3DHand: React.FC<{
   move: SlotMove;
   mirrored?: boolean;
   pumping?: boolean;
   isWinner?: boolean;
-}> = ({ move, mirrored = false, pumping = false, isWinner = false }) => {
+  isLoser?: boolean;
+  readyBadge?: boolean;
+}> = ({ move, mirrored = false, pumping = false, isWinner = false, isLoser = false, readyBadge = false }) => {
   const uid = mirrored ? 'rh' : 'lh';
   const bandColor1 = mirrored ? '#2563eb' : '#e11d48';
   const bandColor2 = mirrored ? '#1d4ed8' : '#be123c';
@@ -244,8 +321,22 @@ const Sculpted3DHand: React.FC<{
   return (
     <div className="relative flex flex-col items-center select-none">
       {isWinner && (
-        <div className="pointer-events-none absolute -inset-3 rounded-full bg-amber-400/40 blur-xl animate-pulse" />
+        <div className="pointer-events-none absolute -inset-3 rounded-full bg-amber-400/45 blur-xl animate-pulse" />
       )}
+
+      {/* Live Readiness Pill Above Hand During Choosing */}
+      {pumping && (
+        <span
+          className={`mb-0.5 px-2 py-0.2 rounded-full text-[9.5px] font-black border transition ${
+            readyBadge
+              ? 'bg-emerald-500/30 border-emerald-300 text-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.5)]'
+              : 'bg-black/40 border-white/20 text-white/65'
+          }`}
+        >
+          {readyBadge ? '✓ TAYYOR' : '•••'}
+        </span>
+      )}
+
       <div
         className={
           pumping
@@ -254,20 +345,22 @@ const Sculpted3DHand: React.FC<{
               : 'animate-arcade-pump'
             : isWinner
             ? 'animate-arcade-win'
+            : isLoser
+            ? 'opacity-75 scale-90 transition duration-300'
             : ''
         }
-        style={!pumping && mirrored ? { transform: 'scaleX(-1)' } : undefined}
+        style={!pumping && mirrored ? { transform: isLoser ? 'scaleX(-0.9) scaleY(0.9)' : 'scaleX(-1)' } : undefined}
       >
         <svg
           viewBox="0 0 180 205"
-          className="w-[116px] h-[132px] overflow-visible drop-shadow-[0_12px_16px_rgba(0,0,0,0.55)]"
+          className="w-[116px] h-[132px] overflow-visible drop-shadow-[0_12px_16px_rgba(0,0,0,0.6)]"
         >
           <defs>
             <radialGradient id={`skin_${uid}`} cx="36%" cy="28%" r="72%">
-              <stop offset="0%" stopColor="#ffe7d1" />
-              <stop offset="50%" stopColor="#f8bc8c" />
-              <stop offset="86%" stopColor="#df8b53" />
-              <stop offset="100%" stopColor="#b86230" />
+              <stop offset="0%" stopColor="#ffe8d4" />
+              <stop offset="48%" stopColor="#f8bc8c" />
+              <stop offset="85%" stopColor="#df8b53" />
+              <stop offset="100%" stopColor="#b55d2c" />
             </radialGradient>
             <linearGradient id={`band_${uid}`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor={bandColor2} />
@@ -281,11 +374,9 @@ const Sculpted3DHand: React.FC<{
             </radialGradient>
           </defs>
 
-          {/* Portal */}
           <ellipse cx="90" cy="188" rx="56" ry="14" fill={`url(#hole_${uid})`} stroke="#a78bfa" strokeWidth="2.5" />
           <ellipse cx="90" cy="189" rx="43" ry="8.5" fill="#070312" />
 
-          {/* Forearm */}
           <path
             d="M 67 136 L 63 189 Q 90 196 117 189 L 113 136 Z"
             fill={`url(#skin_${uid})`}
@@ -293,7 +384,6 @@ const Sculpted3DHand: React.FC<{
             strokeWidth="3"
           />
 
-          {/* Sporty Team Cuff Wristband */}
           <rect
             x="58"
             y="144"
@@ -307,16 +397,15 @@ const Sculpted3DHand: React.FC<{
           <line x1="62" y1="150" x2="118" y2="150" stroke={bandTrim} strokeWidth="2" strokeLinecap="round" />
           <circle cx="90" cy="158" r="4" fill="#fde047" stroke="#78350f" strokeWidth="1.2" />
 
-          {/* SCISSORS (CENTER) */}
           {move === 'CENTER' && (
             <g>
               <g transform="rotate(-13 72 88)">
                 <rect x="56" y="14" width="28" height="82" rx="14" fill={`url(#skin_${uid})`} stroke="#8c441e" strokeWidth="3" />
-                <ellipse cx="70" cy="25" rx="7" ry="8" fill="#fff5eb" opacity="0.65" />
+                <ellipse cx="70" cy="25" rx="7" ry="8" fill="#fff5eb" opacity="0.7" />
               </g>
               <g transform="rotate(11 106 88)">
                 <rect x="92" y="12" width="28" height="84" rx="14" fill={`url(#skin_${uid})`} stroke="#8c441e" strokeWidth="3" />
-                <ellipse cx="106" cy="23" rx="7" ry="8" fill="#fff5eb" opacity="0.65" />
+                <ellipse cx="106" cy="23" rx="7" ry="8" fill="#fff5eb" opacity="0.7" />
               </g>
               <rect x="44" y="78" width="92" height="66" rx="31" fill={`url(#skin_${uid})`} stroke="#8c441e" strokeWidth="3" />
               <rect x="96" y="74" width="24" height="36" rx="12" fill={`url(#skin_${uid})`} stroke="#8c441e" strokeWidth="3" />
@@ -327,7 +416,6 @@ const Sculpted3DHand: React.FC<{
             </g>
           )}
 
-          {/* ROCK (LEFT) */}
           {move === 'LEFT' && (
             <g>
               <rect x="38" y="64" width="104" height="78" rx="35" fill={`url(#skin_${uid})`} stroke="#8c441e" strokeWidth="3" />
@@ -338,12 +426,11 @@ const Sculpted3DHand: React.FC<{
               <g transform="rotate(14 78 100)">
                 <rect x="46" y="86" width="64" height="27" rx="13.5" fill={`url(#skin_${uid})`} stroke="#8c441e" strokeWidth="3" />
               </g>
-              <ellipse cx="64" cy="64" rx="6" ry="4" fill="#fff5eb" opacity="0.5" />
-              <ellipse cx="88" cy="61" rx="6" ry="4" fill="#fff5eb" opacity="0.5" />
+              <ellipse cx="64" cy="64" rx="6" ry="4" fill="#fff5eb" opacity="0.55" />
+              <ellipse cx="88" cy="61" rx="6" ry="4" fill="#fff5eb" opacity="0.55" />
             </g>
           )}
 
-          {/* PAPER (RIGHT) */}
           {move === 'RIGHT' && (
             <g>
               <g transform="rotate(-17 54 84)">
@@ -371,15 +458,19 @@ const Sculpted3DHand: React.FC<{
 };
 
 // =============================================================================
-// 2. REALISTIC 3D STADIUM PENALTY SHOOTOUT ARENA (GOAL + DIVING KEEPER + BALL)
+// 2. PENALTY: INTERACTIVE 3D STADIUM ARENA WITH CLICKABLE GOAL TARGETS
 // =============================================================================
 const RealisticPenaltyArena: React.FC<{
-  phase: 'IDLE' | 'CHOOSING' | 'REVEAL' | 'MATCH_END';
+  phase: DuelPhase;
   shotDir: SlotMove;
   diveDir: SlotMove;
   isGoal: boolean;
-}> = ({ phase, shotDir, diveDir, isGoal }) => {
+  amIKicker: boolean;
+  myPick: SlotMove | null;
+  onSelectZone: (slot: SlotMove) => void;
+}> = ({ phase, shotDir, diveDir, isGoal, amIKicker, myPick, onSelectZone }) => {
   const revealed = phase === 'REVEAL' || phase === 'MATCH_END';
+  const choosing = phase === 'CHOOSING';
 
   const keeperAnimClass = !revealed
     ? 'animate-soft-float'
@@ -401,99 +492,122 @@ const RealisticPenaltyArena: React.FC<{
     : 'animate-ball-center';
 
   return (
-    <div className="relative w-full h-[146px] flex flex-col items-center justify-end overflow-hidden select-none -mt-2">
-      {/* Stadium Pitch & Goal Net SVG */}
-      <svg viewBox="0 0 380 165" className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
+    <div className="relative w-full h-[158px] flex flex-col items-center justify-end overflow-hidden select-none -mt-1">
+      <svg viewBox="0 0 380 175" className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
         <defs>
           <linearGradient id="pitchGrass" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#065f46" />
             <stop offset="45%" stopColor="#059669" />
             <stop offset="100%" stopColor="#047857" />
           </linearGradient>
-          <pattern id="goalNetMesh" width="10" height="10" patternUnits="userSpaceOnUse">
-            <path d="M 0 5 L 5 0 L 10 5 L 5 10 Z" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="0.9" />
+          <pattern id="goalNetMesh" width="9" height="9" patternUnits="userSpaceOnUse">
+            <path d="M 0 4.5 L 4.5 0 L 9 4.5 L 4.5 9 Z" fill="none" stroke="rgba(255,255,255,0.32)" strokeWidth="0.9" />
           </pattern>
         </defs>
 
-        {/* Mowed Grass Horizon */}
-        <polygon points="0,86 380,86 380,165 0,165" fill="url(#pitchGrass)" />
-        <polygon points="35,86 85,86 45,165 -20,165" fill="rgba(16,185,129,0.16)" />
-        <polygon points="145,86 235,86 255,165 125,165" fill="rgba(16,185,129,0.16)" />
-        <polygon points="295,86 345,86 400,165 335,165" fill="rgba(16,185,129,0.16)" />
+        {/* Stadium Advertising LED Ribbon */}
+        <rect x="0" y="80" width="380" height="10" fill="#0f172a" stroke="#38bdf8" strokeWidth="0.8" />
+        <line x1="12" y1="85" x2="88" y2="85" stroke="#f43f5e" strokeWidth="3" strokeDasharray="12 6" />
+        <line x1="292" y1="85" x2="368" y2="85" stroke="#fbbf24" strokeWidth="3" strokeDasharray="12 6" />
 
-        {/* White Penalty Area Perspective Lines */}
-        <polyline
-          points="56,88 22,158 358,158 324,88"
-          fill="none"
-          stroke="rgba(255,255,255,0.55)"
-          strokeWidth="2"
-        />
-        <line x1="0" y1="88" x2="380" y2="88" stroke="rgba(255,255,255,0.65)" strokeWidth="2" />
+        {/* Mowed Perspective Turf */}
+        <polygon points="0,90 380,90 380,175 0,175" fill="url(#pitchGrass)" />
+        <polygon points="35,90 85,90 45,175 -20,175" fill="rgba(16,185,129,0.18)" />
+        <polygon points="145,90 235,90 255,175 125,175" fill="rgba(16,185,129,0.18)" />
+        <polygon points="295,90 345,90 400,175 335,175" fill="rgba(16,185,129,0.18)" />
 
-        {/* 3D Depth Goal Back-Frame & Netting */}
+        {/* 18-Yard Box & Penalty Arc */}
+        <polyline points="54,90 18,168 362,168 326,90" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="2" />
+        <line x1="0" y1="90" x2="380" y2="90" stroke="rgba(255,255,255,0.75)" strokeWidth="2" />
+
+        {/* 3D Goal Depth Net */}
         <polygon
-          points="94,16 286,16 276,88 104,88"
+          points="90,18 290,18 280,90 100,90"
           fill="url(#goalNetMesh)"
-          stroke="rgba(255,255,255,0.35)"
+          stroke="rgba(255,255,255,0.4)"
           strokeWidth="1.5"
         />
-        <line x1="84" y1="10" x2="94" y2="16" stroke="rgba(255,255,255,0.6)" strokeWidth="2" />
-        <line x1="296" y1="10" x2="286" y2="16" stroke="rgba(255,255,255,0.6)" strokeWidth="2" />
+        <line x1="78" y1="10" x2="90" y2="18" stroke="rgba(255,255,255,0.65)" strokeWidth="2" />
+        <line x1="302" y1="10" x2="290" y2="18" stroke="rgba(255,255,255,0.65)" strokeWidth="2" />
 
-        {/* Goal Glow Flash When Scored */}
         {revealed && isGoal && (
-          <rect x="86" y="12" width="208" height="76" fill="rgba(250,204,21,0.24)" />
+          <rect x="80" y="12" width="220" height="78" fill="rgba(250,204,21,0.28)" />
         )}
 
-        {/* Solid White Steel Goalposts & Crossbar */}
+        {/* Cylindrical White Goalposts & Crossbar */}
         <path
-          d="M 84 89 L 84 10 L 296 10 L 296 89"
+          d="M 78 91 L 78 10 L 302 10 L 302 91"
           fill="none"
           stroke="#ffffff"
-          strokeWidth="5.5"
+          strokeWidth="6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
 
-        {/* Penalty Kick Spot */}
-        <ellipse cx="190" cy="144" rx="7" ry="2.6" fill="#ffffff" opacity="0.85" />
+        {/* Penalty Spot */}
+        <ellipse cx="190" cy="152" rx="8" ry="2.8" fill="#ffffff" opacity="0.9" />
       </svg>
 
-      {/* FULL-BODY ILLUSTRATED GOALKEEPER */}
-      <div className={`relative z-10 mb-[44px] ${keeperAnimClass}`}>
-        <svg viewBox="0 0 90 82" className="w-[74px] h-[68px] overflow-visible drop-shadow-[0_6px_8px_rgba(0,0,0,0.55)]">
-          {/* Legs */}
+      {/* DIRECT CLICKABLE TARGET ZONES INSIDE GOALMOUTH */}
+      {choosing && (
+        <div className="absolute top-[14px] inset-x-[21%] h-[68px] z-30 grid grid-cols-3 gap-1.5 px-1">
+          {(['LEFT', 'CENTER', 'RIGHT'] as SlotMove[]).map((slot) => {
+            const selected = myPick === slot;
+            return (
+              <button
+                key={slot}
+                type="button"
+                onClick={() => onSelectZone(slot)}
+                className={`rounded-xl border transition flex items-center justify-center cursor-pointer ${
+                  selected
+                    ? 'bg-amber-400/35 border-amber-300 scale-105 shadow-[0_0_14px_rgba(251,191,36,0.65)]'
+                    : 'bg-white/6 hover:bg-white/15 border-dashed border-white/35'
+                }`}
+              >
+                <span className={`text-sm ${selected ? 'scale-125' : 'opacity-75 animate-pulse'}`}>
+                  {amIKicker ? '🎯' : '🧤'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ARTICULATED #1 GOALKEEPER */}
+      <div className={`relative z-10 mb-[46px] ${keeperAnimClass}`}>
+        <svg viewBox="0 0 90 84" className="w-[76px] h-[70px] overflow-visible drop-shadow-[0_6px_8px_rgba(0,0,0,0.6)]">
+          <ellipse cx="45" cy="78" rx="20" ry="3.5" fill="rgba(0,0,0,0.4)" />
           <path d="M 37 52 L 31 74" stroke="#0f172a" strokeWidth="6.5" strokeLinecap="round" />
           <path d="M 53 52 L 59 74" stroke="#0f172a" strokeWidth="6.5" strokeLinecap="round" />
-          <circle cx="29" cy="76" r="4" fill="#10b981" />
-          <circle cx="61" cy="76" r="4" fill="#10b981" />
-          {/* Athletic Kit Torso */}
-          <rect x="31" y="25" width="28" height="28" rx="8" fill="#dc2626" stroke="#ffffff" strokeWidth="1.5" />
-          {/* Outstretched Keeper Arms + Neon Gloves */}
-          <path d="M 33 30 L 11 22" stroke="#dc2626" strokeWidth="6" strokeLinecap="round" />
-          <path d="M 57 30 L 79 22" stroke="#dc2626" strokeWidth="6" strokeLinecap="round" />
-          <circle cx="9" cy="21" r="6.5" fill="#4ade80" stroke="#064e3b" strokeWidth="1.8" />
-          <circle cx="81" cy="21" r="6.5" fill="#4ade80" stroke="#064e3b" strokeWidth="1.8" />
-          {/* Head & Hair */}
-          <circle cx="45" cy="15" r="8.5" fill="#fbd0ad" stroke="#7c2d12" strokeWidth="1.5" />
-          <path d="M 37 13 Q 45 4 53 13" fill="#1e293b" />
+          <circle cx="29" cy="76" r="4" fill="#38bdf8" />
+          <circle cx="61" cy="76" r="4" fill="#38bdf8" />
+          <rect x="30" y="24" width="30" height="29" rx="8" fill="#e11d48" stroke="#ffffff" strokeWidth="1.5" />
+          <text x="45" y="43" textAnchor="middle" fill="#ffffff" fontSize="11" fontWeight="900">
+            1
+          </text>
+          <path d="M 32 29 L 10 21" stroke="#e11d48" strokeWidth="6" strokeLinecap="round" />
+          <path d="M 58 29 L 80 21" stroke="#e11d48" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="8" cy="20" r="6.8" fill="#4ade80" stroke="#064e3b" strokeWidth="1.8" />
+          <circle cx="82" cy="20" r="6.8" fill="#4ade80" stroke="#064e3b" strokeWidth="1.8" />
+          <circle cx="45" cy="14" r="8.5" fill="#fbd0ad" stroke="#7c2d12" strokeWidth="1.5" />
+          <path d="M 37 12 Q 45 3 53 12" fill="#0f172a" />
         </svg>
       </div>
 
-      {/* FOREGROUND 3D PENTAGON SOCCER BALL */}
+      {/* FOREGROUND 3D SOCCER BALL */}
       <div
         style={{ '--shot-x': shotXVar } as React.CSSProperties}
         className={`absolute bottom-1.5 z-20 ${ballAnimClass}`}
       >
-        <svg viewBox="0 0 48 48" className="w-10 h-10 drop-shadow-[0_6px_8px_rgba(0,0,0,0.6)]">
+        <svg viewBox="0 0 48 48" className="w-10 h-10 drop-shadow-[0_6px_8px_rgba(0,0,0,0.65)]">
           <defs>
-            <radialGradient id="soccerSphere" cx="35%" cy="30%" r="70%">
+            <radialGradient id="soccerSphere2" cx="35%" cy="30%" r="70%">
               <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="72%" stopColor="#e2e8f0" />
+              <stop offset="70%" stopColor="#e2e8f0" />
               <stop offset="100%" stopColor="#94a3b8" />
             </radialGradient>
           </defs>
-          <circle cx="24" cy="24" r="20" fill="url(#soccerSphere)" stroke="#1e293b" strokeWidth="2" />
+          <circle cx="24" cy="24" r="20" fill="url(#soccerSphere2)" stroke="#0f172a" strokeWidth="2" />
           <polygon points="24,14 31,19 28,28 20,28 17,19" fill="#0f172a" />
           <polygon points="24,4 29,8 24,14 19,8" fill="#0f172a" />
           <polygon points="42,18 40,26 31,19 36,13" fill="#0f172a" />
@@ -506,14 +620,23 @@ const RealisticPenaltyArena: React.FC<{
 };
 
 // =============================================================================
-// 3. REALISTIC EMERALD CASINO DICE CUPS & 3D IVORY DICE (FOR 'dice')
+// 3. DICE: TURN-BY-TURN LUXURY VELVET CASINO TABLE WITH SPOTLIGHTS & CUPS
 // =============================================================================
-const RealisticDiceTable: React.FC<{
-  rolling: boolean;
-  p1Dice: [number, number];
-  p2Dice: [number, number];
+const TurnBasedDiceTable: React.FC<{
+  phase: DuelPhase;
+  firstSide: 'P1' | 'P2';
+  p1Dice: [number, number] | null;
+  p2Dice: [number, number] | null;
   winner: 'P1' | 'P2' | 'DRAW';
-}> = ({ rolling, p1Dice, p2Dice, winner }) => {
+}> = ({ phase, firstSide, p1Dice, p2Dice, winner }) => {
+  const secondSide: 'P1' | 'P2' = firstSide === 'P1' ? 'P2' : 'P1';
+  const activeSide: 'P1' | 'P2' | null =
+    phase === 'TURN_1' || phase === 'ANIM_1'
+      ? firstSide
+      : phase === 'TURN_2' || phase === 'ANIM_2'
+      ? secondSide
+      : null;
+
   const pipMap: Record<number, number[]> = {
     1: [4],
     2: [0, 8],
@@ -523,48 +646,39 @@ const RealisticDiceTable: React.FC<{
     6: [0, 2, 3, 5, 6, 8],
   };
 
-  const renderSide = (dice: [number, number], side: 'P1' | 'P2') => {
-    const sum = dice[0] + dice[1];
-    const isDouble = dice[0] === dice[1];
-    const won = !rolling && winner === side;
-    const cupAccent = side === 'P1' ? '#ef4444' : '#3b82f6';
+  const renderHalf = (side: 'P1' | 'P2', dice: [number, number] | null) => {
+    const isMyTurnNow = activeSide === side;
+    const isShakingNow =
+      (phase === 'ANIM_1' && firstSide === side) || (phase === 'ANIM_2' && secondSide === side);
+    const won = (phase === 'REVEAL' || phase === 'MATCH_END') && winner === side;
+    const cupTrim = side === 'P1' ? '#ef4444' : '#3b82f6';
 
     return (
-      <div className="relative flex flex-col items-center">
-        {won && (
-          <div className="pointer-events-none absolute -inset-3 rounded-full bg-amber-400/40 blur-xl animate-pulse" />
+      <div
+        className={`relative flex-1 py-2.5 px-2 rounded-2xl flex flex-col items-center justify-center min-h-[126px] border transition-all duration-300 ${
+          isMyTurnNow
+            ? 'bg-emerald-800/45 border-amber-300 shadow-[inset_0_0_24px_rgba(251,191,36,0.28)]'
+            : won
+            ? 'bg-amber-500/20 border-amber-300'
+            : 'bg-black/25 border-white/10 opacity-85'
+        }`}
+      >
+        {/* Active Spotlight Cone */}
+        {isMyTurnNow && (
+          <span className="absolute -top-2.5 px-2 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black shadow animate-bounce">
+            ▼ NAVBAT
+          </span>
         )}
 
-        {rolling ? (
-          /* Shaking Ornate Golden-Rimmed Dice Cup */
-          <div className="animate-dice-spin py-1">
-            <svg viewBox="0 0 88 94" className="w-20 h-22 drop-shadow-[0_10px_14px_rgba(0,0,0,0.6)]">
-              <defs>
-                <linearGradient id={`cup_${side}`} x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#451a03" />
-                  <stop offset="45%" stopColor="#92400e" />
-                  <stop offset="100%" stopColor="#451a03" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M 18 18 L 70 18 L 62 80 Q 44 88 26 80 Z"
-                fill={`url(#cup_${side})`}
-                stroke="#fbbf24"
-                strokeWidth="3"
-              />
-              <rect x="21" y="38" width="46" height="10" rx="4" fill={cupAccent} stroke="#fde047" strokeWidth="1.5" />
-              <ellipse cx="44" cy="18" rx="26" ry="7" fill="#1c1917" stroke="#fde047" strokeWidth="2.5" />
-            </svg>
-          </div>
-        ) : (
-          /* Scattered 3D Ivory & Ruby Dice + Sum Badge */
-          <div className={`flex flex-col items-center gap-1.5 py-2 ${won ? 'animate-arcade-win' : ''}`}>
+        {dice && !isShakingNow ? (
+          /* Landed 3D Ivory & Ruby Dice */
+          <div className={`flex flex-col items-center gap-2 ${won ? 'animate-arcade-win' : ''}`}>
             <div className="flex items-center gap-2">
               {dice.map((val, idx) => (
                 <div
                   key={idx}
-                  style={{ transform: idx === 0 ? 'rotate(-7deg)' : 'rotate(8deg)' }}
-                  className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-amber-50 to-amber-200 border-2 border-amber-600/70 shadow-[0_5px_0_#78350f,0_10px_16px_rgba(0,0,0,0.5)] p-2 grid grid-cols-3 grid-rows-3 gap-0.5"
+                  style={{ '--die-rot': idx === 0 ? '-7deg' : '9deg' } as React.CSSProperties}
+                  className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white via-amber-50 to-amber-200 border-2 border-amber-700/70 shadow-[0_5px_0_#78350f,0_10px_16px_rgba(0,0,0,0.55)] p-2 grid grid-cols-3 grid-rows-3 gap-0.5 animate-dice-drop"
                 >
                   {Array.from({ length: 9 }).map((_, cell) => {
                     const has = pipMap[val]?.includes(cell);
@@ -580,19 +694,37 @@ const RealisticDiceTable: React.FC<{
                 </div>
               ))}
             </div>
-
             <div
-              className={`px-2.5 py-0.5 rounded-full border text-xs font-black flex items-center gap-1 shadow ${
-                isDouble
+              className={`px-3 py-0.5 rounded-full border text-xs font-black flex items-center gap-1 shadow ${
+                dice[0] === dice[1]
                   ? 'bg-amber-400 text-slate-950 border-white'
-                  : won
-                  ? 'bg-emerald-500 text-white border-emerald-200'
-                  : 'bg-black/60 text-white border-white/25'
+                  : 'bg-slate-950/80 text-amber-200 border-amber-400/50'
               }`}
             >
-              <span>{sum}</span>
-              {isDouble && <span>⚡2×</span>}
+              <span>{dice[0] + dice[1]}</span>
+              {dice[0] === dice[1] && <span>⚡2×</span>}
             </div>
+          </div>
+        ) : (
+          /* Ornate Golden Dice Cup Waiting or Vigorous Shaking */
+          <div className={isShakingNow ? 'animate-cup-shake' : isMyTurnNow ? 'animate-soft-float' : 'opacity-65'}>
+            <svg viewBox="0 0 88 94" className="w-19 h-21 drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)]">
+              <defs>
+                <linearGradient id={`luxcup_${side}`} x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#451a03" />
+                  <stop offset="50%" stopColor="#b45309" />
+                  <stop offset="100%" stopColor="#451a03" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M 18 18 L 70 18 L 62 80 Q 44 88 26 80 Z"
+                fill={`url(#luxcup_${side})`}
+                stroke="#fbbf24"
+                strokeWidth="3"
+              />
+              <rect x="21" y="38" width="46" height="10" rx="4" fill={cupTrim} stroke="#fde047" strokeWidth="1.5" />
+              <ellipse cx="44" cy="18" rx="26" ry="7" fill="#1c1917" stroke="#fde047" strokeWidth="2.5" />
+            </svg>
           </div>
         )}
       </div>
@@ -600,40 +732,46 @@ const RealisticDiceTable: React.FC<{
   };
 
   return (
-    <div className="relative w-full py-2 px-3 flex items-center justify-around rounded-2xl bg-gradient-to-b from-emerald-900/55 to-emerald-950/80 border border-amber-400/35 shadow-inner -mt-1">
-      {renderSide(p1Dice, 'P1')}
-      {renderSide(p2Dice, 'P2')}
+    <div className="w-full grid grid-cols-2 gap-2.5 p-2 rounded-2xl bg-gradient-to-b from-[#064e3b] to-[#022c22] border-2 border-amber-500/45 shadow-inner -mt-0.5">
+      {renderHalf('P1', p1Dice)}
+      {renderHalf('P2', p2Dice)}
     </div>
   );
 };
 
 // =============================================================================
-// 4. REALISTIC ILLUSTRATED PLAYING CARD COMPONENT (FOR 'cards' TABLE & CONSOLE)
+// 4. CARDS: ILLUSTRATED PLAYING CARD + TURN-BASED VELVET TABLE
 // =============================================================================
 const IllustratedPlayingCard: React.FC<{
-  card?: PlayingCard;
-  faceDown?: boolean;
+  card?: PlayingCard | null;
+  emptySlot?: boolean;
+  isActiveTurn?: boolean;
   size?: 'sm' | 'lg';
   isWinner?: boolean;
-}> = ({ card, faceDown = false, size = 'lg', isWinner = false }) => {
-  const dims = size === 'lg' ? 'w-20 h-28 rounded-2xl p-2' : 'w-13 h-17 rounded-xl p-1.5';
+  canBeatLead?: boolean;
+}> = ({
+  card,
+  emptySlot = false,
+  isActiveTurn = false,
+  size = 'lg',
+  isWinner = false,
+  canBeatLead = false,
+}) => {
+  const dims = size === 'lg' ? 'w-20 h-28 rounded-2xl p-2' : 'w-14 h-19 rounded-xl p-1.5';
 
-  if (faceDown || !card) {
+  if (emptySlot || !card) {
     return (
       <div
-        className={`${dims} bg-gradient-to-br from-[#312e81] via-[#581c87] to-[#1e1b4b] border-2 border-amber-300 shadow-[0_6px_16px_rgba(0,0,0,0.55)] flex items-center justify-center relative overflow-hidden animate-arcade-pump`}
+        className={`${dims} rounded-2xl border-2 border-dashed flex flex-col items-center justify-center transition ${
+          isActiveTurn
+            ? 'bg-amber-400/15 border-amber-300 animate-pulse shadow-[0_0_18px_rgba(251,191,36,0.35)]'
+            : 'bg-black/25 border-white/20 opacity-60'
+        }`}
       >
-        <div className="absolute inset-1.5 rounded-lg border border-dashed border-amber-300/60" />
-        <svg viewBox="0 0 40 40" className="w-8 h-8">
-          <polygon
-            points="8,26 12,12 20,20 28,12 32,26"
-            fill="#fbbf24"
-            stroke="#fef3c7"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-          />
-          <circle cx="20" cy="30" r="2.5" fill="#fde047" />
-        </svg>
+        <span className="text-xl">{isActiveTurn ? '🃏' : '⏳'}</span>
+        {isActiveTurn && (
+          <span className="text-[8.5px] font-black text-amber-200 mt-1">NAVBAT</span>
+        )}
       </div>
     );
   }
@@ -683,25 +821,29 @@ const IllustratedPlayingCard: React.FC<{
   return (
     <div className="relative">
       {isWinner && (
-        <div className="pointer-events-none absolute -inset-2 rounded-2xl bg-amber-400/45 blur-xl animate-pulse" />
+        <div className="pointer-events-none absolute -inset-2 rounded-2xl bg-amber-400/50 blur-xl animate-pulse" />
       )}
       <div
-        className={`${dims} bg-gradient-to-br from-white via-amber-50/70 to-slate-100 border-2 ${
-          isWinner ? 'border-amber-400' : 'border-amber-600/40'
-        } shadow-[0_6px_16px_rgba(0,0,0,0.5)] flex flex-col justify-between select-none ${
-          size === 'lg' ? 'animate-card-flip' : ''
+        className={`${dims} bg-gradient-to-br from-white via-amber-50/75 to-slate-100 border-2 ${
+          canBeatLead
+            ? 'border-emerald-400 ring-2 ring-emerald-300/70'
+            : isWinner
+            ? 'border-amber-400'
+            : 'border-amber-600/45'
+        } shadow-[0_6px_16px_rgba(0,0,0,0.55)] flex flex-col justify-between select-none ${
+          size === 'lg' ? 'animate-card-glide' : ''
         }`}
       >
         <div className="flex items-center gap-0.5 leading-none" style={{ color: colorHex }}>
-          <span className={size === 'lg' ? 'text-sm font-black' : 'text-[11px] font-black'}>
+          <span className={size === 'lg' ? 'text-sm font-black' : 'text-xs font-black'}>
             {card.label}
           </span>
           {renderSuitSvg(size === 'lg' ? 'w-3 h-3' : 'w-2.5 h-2.5')}
         </div>
 
         <div className="flex flex-col items-center justify-center">
-          {isRoyal && size === 'lg' && (
-            <svg viewBox="0 0 24 14" className="w-5 h-3 -mb-0.5">
+          {isRoyal && (
+            <svg viewBox="0 0 24 14" className={size === 'lg' ? 'w-5 h-3 -mb-0.5' : 'w-4 h-2.5 -mb-0.5'}>
               <polygon points="2,12 5,3 12,8 19,3 22,12" fill="#f59e0b" stroke="#b45309" strokeWidth="1.2" />
             </svg>
           )}
@@ -719,57 +861,17 @@ const IllustratedPlayingCard: React.FC<{
 };
 
 // =============================================================================
-// VISUAL CONSOLE GLYPHS (PURE GRAPHICS — ZERO WORDY TEXT!)
+// CONSOLE GRAPHICS FOR PENALTY & RPS
 // =============================================================================
-const ConsoleButtonGraphic: React.FC<{
-  gameId: ArcadeGameId;
+const ConsoleActionSvg: React.FC<{
+  gameId: 'rps' | 'penalty';
   slot: SlotMove;
   isKicker: boolean;
-  card?: PlayingCard;
-}> = ({ gameId, slot, isKicker, card }) => {
-  if (gameId === 'cards') {
-    return <IllustratedPlayingCard card={card} size="sm" />;
-  }
-
-  if (gameId === 'dice') {
-    const gemColor = slot === 'LEFT' ? '#f43f5e' : slot === 'CENTER' ? '#22c55e' : '#38bdf8';
-    return (
-      <svg viewBox="0 0 56 52" className="w-11 h-10 drop-shadow">
-        <rect
-          x="8"
-          y="10"
-          width="24"
-          height="24"
-          rx="6"
-          transform="rotate(-10 20 22)"
-          fill="#ffffff"
-          stroke="#78350f"
-          strokeWidth="2"
-        />
-        <circle cx="20" cy="22" r="3" fill={gemColor} />
-        <rect
-          x="24"
-          y="16"
-          width="24"
-          height="24"
-          rx="6"
-          transform="rotate(12 36 28)"
-          fill="#fef3c7"
-          stroke="#78350f"
-          strokeWidth="2"
-        />
-        <circle cx="31" cy="23" r="2.2" fill="#0f172a" />
-        <circle cx="36" cy="28" r="2.2" fill={gemColor} />
-        <circle cx="41" cy="33" r="2.2" fill="#0f172a" />
-      </svg>
-    );
-  }
-
+}> = ({ gameId, slot, isKicker }) => {
   if (gameId === 'penalty') {
     const arrowRotate = slot === 'LEFT' ? -38 : slot === 'RIGHT' ? 38 : 0;
     return (
       <svg viewBox="0 0 60 52" className="w-12 h-10 drop-shadow">
-        {/* Direction Arrow */}
         <g transform={`translate(30 14) rotate(${arrowRotate})`}>
           <path
             d="M 0 -10 L 8 -1 L 3 -1 L 3 7 L -3 7 L -3 -1 L -8 -1 Z"
@@ -779,13 +881,11 @@ const ConsoleButtonGraphic: React.FC<{
           />
         </g>
         {isKicker ? (
-          /* Soccer Ball */
           <g transform="translate(30 35)">
             <circle r="11" fill="#ffffff" stroke="#0f172a" strokeWidth="2" />
             <polygon points="0,-5 5,-1 3,5 -3,5 -5,-1" fill="#0f172a" />
           </g>
         ) : (
-          /* Keeper Glove */
           <g transform="translate(30 35)">
             <rect x="-9" y="-6" width="18" height="14" rx="5" fill="#4ade80" stroke="#064e3b" strokeWidth="2" />
             <rect x="-11" y="-11" width="4" height="8" rx="2" fill="#4ade80" stroke="#064e3b" strokeWidth="1.5" />
@@ -798,7 +898,6 @@ const ConsoleButtonGraphic: React.FC<{
     );
   }
 
-  // Default: RPS 3D Hand Icons
   return (
     <svg viewBox="0 0 64 60" className="w-11 h-10 drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]">
       {slot === 'LEFT' && (
@@ -834,7 +933,7 @@ const ConsoleButtonGraphic: React.FC<{
 };
 
 // =============================================================================
-// MAIN COMPONENT: VISUAL MATCHMAKING LOBBY + 4-MODE REALISTIC 3D GAME ROOM
+// MAIN COMPONENT
 // =============================================================================
 export const RpsArcadeGame: React.FC = () => {
   const navigate = useNavigate();
@@ -870,37 +969,44 @@ export const RpsArcadeGame: React.FC = () => {
   const [tableCode, setTableCode] = useState<string>(() => String(Math.floor(1000 + Math.random() * 9000)));
   const [joinCodeInput, setJoinCodeInput] = useState('');
 
-  // Players & Duel State
+  // Match & Players State
   const [mySide, setMySide] = useState<'P1' | 'P2'>('P1');
   const [p1, setP1] = useState<DuelPlayer | null>(null);
   const [p2, setP2] = useState<DuelPlayer>(CHALLENGERS[0]);
 
-  const [phase, setPhase] = useState<'IDLE' | 'CHOOSING' | 'REVEAL' | 'MATCH_END'>('IDLE');
+  const [phase, setPhase] = useState<DuelPhase>('IDLE');
   const [round, setRound] = useState<number>(1);
-  const [timeLeft, setTimeLeft] = useState<number>(ROUND_SECONDS);
+  const [timeLeft, setTimeLeft] = useState<number>(TURN_SECONDS);
   const [p1Hearts, setP1Hearts] = useState<number>(MAX_HEARTS);
   const [p2Hearts, setP2Hearts] = useState<number>(MAX_HEARTS);
 
+  // Simultaneous (RPS & Penalty) picks
   const [myPick, setMyPick] = useState<SlotMove | null>(null);
   const [peerPick, setPeerPick] = useState<SlotMove | null>(null);
   const [shownP1Move, setShownP1Move] = useState<SlotMove>('CENTER');
   const [shownP2Move, setShownP2Move] = useState<SlotMove>('LEFT');
   const [lastOutcome, setLastOutcome] = useState<'P1' | 'P2' | 'DRAW'>('DRAW');
-  const [shownP1Dice, setShownP1Dice] = useState<[number, number]>([6, 5]);
-  const [shownP2Dice, setShownP2Dice] = useState<[number, number]>([4, 3]);
+  const [penaltyHistory, setPenaltyHistory] = useState<Array<{ side: 'P1' | 'P2'; scored: boolean }>>([]);
 
+  // Turn-Based Dice State
+  const [p1RolledDice, setP1RolledDice] = useState<[number, number] | null>(null);
+  const [p2RolledDice, setP2RolledDice] = useState<[number, number] | null>(null);
+
+  // Turn-Based Cards State
   const [myHandCards, setMyHandCards] = useState<[PlayingCard, PlayingCard, PlayingCard]>(() =>
     dealThreeCards()
   );
-  const [myPickedCard, setMyPickedCard] = useState<PlayingCard | null>(null);
-  const [peerPickedCard, setPeerPickedCard] = useState<PlayingCard | null>(null);
-  const [shownP1Card, setShownP1Card] = useState<PlayingCard>({ rank: 14, label: 'A', suit: 'SPADE' });
-  const [shownP2Card, setShownP2Card] = useState<PlayingCard>({ rank: 13, label: 'K', suit: 'HEART' });
+  const [botHandCards, setBotHandCards] = useState<[PlayingCard, PlayingCard, PlayingCard]>(() =>
+    dealThreeCards()
+  );
+  const [p1TableCard, setP1TableCard] = useState<PlayingCard | null>(null);
+  const [p2TableCard, setP2TableCard] = useState<PlayingCard | null>(null);
+  const [usedCardIdx, setUsedCardIdx] = useState<number | null>(null);
 
   const [statusBadge, setStatusBadge] = useState<string>('');
   const [hitSide, setHitSide] = useState<'P1' | 'P2' | null>(null);
 
-  // Voice Seats, Chest, Floating FX & VIP Chat
+  // Lounge & Chat State
   const [micOn, setMicOn] = useState(false);
   const [seat3, setSeat3] = useState<DuelPlayer | null>(null);
   const [seat4, setSeat4] = useState<DuelPlayer | null>(null);
@@ -919,19 +1025,25 @@ export const RpsArcadeGame: React.FC = () => {
 
   const myPickRef = useRef<SlotMove | null>(null);
   const peerPickRef = useRef<SlotMove | null>(null);
-  const myPickedCardRef = useRef<PlayingCard | null>(null);
-  const peerPickedCardRef = useRef<PlayingCard | null>(null);
+  const p1DiceRef = useRef<[number, number] | null>(null);
+  const p2DiceRef = useRef<[number, number] | null>(null);
+  const p1CardRef = useRef<PlayingCard | null>(null);
+  const p2CardRef = useRef<PlayingCard | null>(null);
+  const usedCardIdxRef = useRef<number | null>(null);
   const roundRef = useRef<number>(1);
   const p1HeartsRef = useRef<number>(MAX_HEARTS);
   const p2HeartsRef = useRef<number>(MAX_HEARTS);
-  const phaseRef = useRef(phase);
+  const phaseRef = useRef<DuelPhase>(phase);
   const soundOnRef = useRef(soundOn);
   const activeGameIdRef = useRef(activeGameId);
 
   myPickRef.current = myPick;
   peerPickRef.current = peerPick;
-  myPickedCardRef.current = myPickedCard;
-  peerPickedCardRef.current = peerPickedCard;
+  p1DiceRef.current = p1RolledDice;
+  p2DiceRef.current = p2RolledDice;
+  p1CardRef.current = p1TableCard;
+  p2CardRef.current = p2TableCard;
+  usedCardIdxRef.current = usedCardIdx;
   roundRef.current = round;
   p1HeartsRef.current = p1Hearts;
   p2HeartsRef.current = p2Hearts;
@@ -1126,7 +1238,19 @@ export const RpsArcadeGame: React.FC = () => {
     );
   };
 
-  const launchWithVsIntro = (leftPlayer: DuelPlayer, rightPlayer: DuelPlayer, side: 'P1' | 'P2') => {
+  const getInitialPhaseForMode = (mode: ArcadeGameId): DuelPhase =>
+    mode === 'dice' || mode === 'cards' ? 'TURN_1' : 'CHOOSING';
+
+  const getTurnSecondsForMode = (mode: ArcadeGameId): number =>
+    mode === 'dice' || mode === 'cards' ? TURN_SECONDS : SIMUL_SECONDS;
+
+  const launchWithVsIntro = (
+    leftPlayer: DuelPlayer,
+    rightPlayer: DuelPlayer,
+    side: 'P1' | 'P2',
+    forcedGameId?: ArcadeGameId
+  ) => {
+    const gId = forcedGameId || activeGameIdRef.current;
     setP1(leftPlayer);
     setP2(rightPlayer);
     setMySide(side);
@@ -1138,11 +1262,17 @@ export const RpsArcadeGame: React.FC = () => {
 
     window.setTimeout(() => {
       setStage('PLAYING');
-      resetAndStartMatch(leftPlayer, rightPlayer, side);
-    }, 1100);
+      resetAndStartMatch(leftPlayer, rightPlayer, side, gId);
+    }, 1050);
   };
 
-  const resetAndStartMatch = (leftPlayer: DuelPlayer, rightPlayer: DuelPlayer, side: 'P1' | 'P2') => {
+  const resetAndStartMatch = (
+    leftPlayer: DuelPlayer,
+    rightPlayer: DuelPlayer,
+    side: 'P1' | 'P2',
+    forcedGameId?: ArcadeGameId
+  ) => {
+    const gId = forcedGameId || activeGameIdRef.current;
     setP1(leftPlayer);
     setP2(rightPlayer);
     setMySide(side);
@@ -1150,23 +1280,32 @@ export const RpsArcadeGame: React.FC = () => {
     setP2Hearts(MAX_HEARTS);
     p1HeartsRef.current = MAX_HEARTS;
     p2HeartsRef.current = MAX_HEARTS;
+    setPenaltyHistory([]);
     setRound(1);
     roundRef.current = 1;
     setMyPick(null);
     setPeerPick(null);
-    setMyPickedCard(null);
-    setPeerPickedCard(null);
     myPickRef.current = null;
     peerPickRef.current = null;
-    myPickedCardRef.current = null;
-    peerPickedCardRef.current = null;
+    setP1RolledDice(null);
+    setP2RolledDice(null);
+    p1DiceRef.current = null;
+    p2DiceRef.current = null;
+    setP1TableCard(null);
+    setP2TableCard(null);
+    p1CardRef.current = null;
+    p2CardRef.current = null;
+    setUsedCardIdx(null);
+    usedCardIdxRef.current = null;
     setMyHandCards(dealThreeCards());
+    setBotHandCards(dealThreeCards());
     setShownP1Move('LEFT');
     setShownP2Move('LEFT');
     setStatusBadge('');
     setHitSide(null);
-    setTimeLeft(ROUND_SECONDS);
-    setPhase('CHOOSING');
+    setTimeLeft(getTurnSecondsForMode(gId));
+    if (gId === 'penalty') playArcadeSfx('whistle', soundOnRef.current);
+    setPhase(getInitialPhaseForMode(gId));
   };
 
   useEffect(() => {
@@ -1214,71 +1353,234 @@ export const RpsArcadeGame: React.FC = () => {
         const chosen = pool[Math.floor(Math.random() * pool.length)] || CHALLENGERS[0];
         launchWithVsIntro(meAsPlayer, { ...chosen, isBot: true }, 'P1');
       }
-    }, 300);
+    }, 280);
   };
 
-  /**
-   * Computes authentic round outcome across all 4 game engines!
-   */
-  const computeRoundPayload = (
-    rNum: number,
-    m1: SlotMove,
-    m2: SlotMove,
-    c1?: PlayingCard,
-    c2?: PlayingCard
-  ): RoundResolutionPayload => {
+  // ===========================================================================
+  // TURN-BASED ENGINE FOR DICE & CARDS (TURN_1 -> ANIM_1 -> TURN_2 -> ANIM_2)
+  // ===========================================================================
+  const firstTurnSide: 'P1' | 'P2' = round % 2 === 1 ? 'P1' : 'P2';
+  const secondTurnSide: 'P1' | 'P2' = firstTurnSide === 'P1' ? 'P2' : 'P1';
+  const activeTurnSide: 'P1' | 'P2' | 'BOTH' =
+    phase === 'TURN_1' || phase === 'ANIM_1'
+      ? firstTurnSide
+      : phase === 'TURN_2' || phase === 'ANIM_2'
+      ? secondTurnSide
+      : 'BOTH';
+
+  const executeDiceTurnAction = (actorSide: 'P1' | 'P2', rolled: [number, number], isTurn1: boolean) => {
+    setPhase(isTurn1 ? 'ANIM_1' : 'ANIM_2');
+    playArcadeSfx('dice_shake', soundOnRef.current);
+
+    window.setTimeout(() => {
+      playArcadeSfx('dice_land', soundOnRef.current);
+      if (actorSide === 'P1') {
+        setP1RolledDice(rolled);
+        p1DiceRef.current = rolled;
+      } else {
+        setP2RolledDice(rolled);
+        p2DiceRef.current = rolled;
+      }
+
+      if (isTurn1) {
+        // Advance cleanly to Player 2's Turn!
+        window.setTimeout(() => {
+          setTimeLeft(TURN_SECONDS);
+          setPhase('TURN_2');
+        }, 650);
+      } else {
+        // Both dice pairs have landed — evaluate round!
+        window.setTimeout(() => {
+          const d1 = (actorSide === 'P1' ? rolled : p1DiceRef.current) || [3, 4];
+          const d2 = (actorSide === 'P2' ? rolled : p2DiceRef.current) || [3, 4];
+          const s1 = d1[0] + d1[1];
+          const s2 = d2[0] + d2[1];
+          let winner: 'P1' | 'P2' | 'DRAW' = 'DRAW';
+          let damage = 0;
+          if (s1 > s2) {
+            winner = 'P1';
+            damage = d1[0] === d1[1] ? 2 : 1;
+          } else if (s2 > s1) {
+            winner = 'P2';
+            damage = d2[0] === d2[1] ? 2 : 1;
+          }
+          const nextH1 = winner === 'P2' ? Math.max(0, p1HeartsRef.current - damage) : p1HeartsRef.current;
+          const nextH2 = winner === 'P1' ? Math.max(0, p2HeartsRef.current - damage) : p2HeartsRef.current;
+
+          applyRoundResult({
+            round: roundRef.current,
+            p1Move: 'LEFT',
+            p2Move: 'LEFT',
+            p1Hearts: nextH1,
+            p2Hearts: nextH2,
+            winner,
+            damage,
+            p1Dice: d1,
+            p2Dice: d2,
+          });
+        }, 700);
+      }
+    }, 620);
+  };
+
+  const executeCardTurnAction = (actorSide: 'P1' | 'P2', card: PlayingCard, isTurn1: boolean) => {
+    setPhase(isTurn1 ? 'ANIM_1' : 'ANIM_2');
+    playArcadeSfx('card', soundOnRef.current);
+
+    if (actorSide === 'P1') {
+      setP1TableCard(card);
+      p1CardRef.current = card;
+    } else {
+      setP2TableCard(card);
+      p2CardRef.current = card;
+    }
+
+    if (isTurn1) {
+      window.setTimeout(() => {
+        setTimeLeft(TURN_SECONDS);
+        setPhase('TURN_2');
+      }, 550);
+    } else {
+      window.setTimeout(() => {
+        const c1 = (actorSide === 'P1' ? card : p1CardRef.current) || { rank: 10, label: '10', suit: 'SPADE' };
+        const c2 = (actorSide === 'P2' ? card : p2CardRef.current) || { rank: 10, label: '10', suit: 'HEART' };
+        let winner: 'P1' | 'P2' | 'DRAW' = 'DRAW';
+        let damage = 0;
+        if (c1.rank > c2.rank) {
+          winner = 'P1';
+          damage = 1;
+        } else if (c2.rank > c1.rank) {
+          winner = 'P2';
+          damage = 1;
+        }
+        const nextH1 = winner === 'P2' ? Math.max(0, p1HeartsRef.current - damage) : p1HeartsRef.current;
+        const nextH2 = winner === 'P1' ? Math.max(0, p2HeartsRef.current - damage) : p2HeartsRef.current;
+
+        applyRoundResult({
+          round: roundRef.current,
+          p1Move: 'LEFT',
+          p2Move: 'LEFT',
+          p1Hearts: nextH1,
+          p2Hearts: nextH2,
+          winner,
+          damage,
+          p1Card: c1,
+          p2Card: c2,
+        });
+      }, 750);
+    }
+  };
+
+  // Trigger My Dice Roll (when it's my turn in 'dice')
+  const handleMyDiceRoll = () => {
+    const isT1 = phase === 'TURN_1';
+    const isT2 = phase === 'TURN_2';
+    if (!isT1 && !isT2) return;
+    if (activeTurnSide !== mySide) return;
+
+    const rolled: [number, number] = [rollSingleDie(), rollSingleDie()];
+    if (duelChRef.current && !p2.isBot) {
+      duelChRef.current.send({
+        type: 'broadcast',
+        event: 'duel:seq_turn',
+        payload: { round, side: mySide, isTurn1: isT1, dice: rolled },
+      });
+    } else {
+      executeDiceTurnAction(mySide, rolled, isT1);
+    }
+  };
+
+  // Trigger My Card Play (when it's my turn in 'cards')
+  const handleMyCardPlay = (idx: number) => {
+    const isT1 = phase === 'TURN_1';
+    const isT2 = phase === 'TURN_2';
+    if (!isT1 && !isT2) return;
+    if (activeTurnSide !== mySide) return;
+
+    const chosen = myHandCards[idx];
+    setUsedCardIdx(idx);
+    usedCardIdxRef.current = idx;
+
+    if (duelChRef.current && !p2.isBot) {
+      duelChRef.current.send({
+        type: 'broadcast',
+        event: 'duel:seq_turn',
+        payload: { round, side: mySide, isTurn1: isT1, card: chosen },
+      });
+    } else {
+      executeCardTurnAction(mySide, chosen, isT1);
+    }
+  };
+
+  // Turn Timer & Bot AI for Sequential Modes ('dice' & 'cards')
+  useEffect(() => {
+    if (stage !== 'PLAYING') return;
+    if (phase !== 'TURN_1' && phase !== 'TURN_2') return;
+
+    const isT1 = phase === 'TURN_1';
+    const currentActor = isT1 ? firstTurnSide : secondTurnSide;
+    const isBotTurn = p2.isBot && currentActor !== mySide;
+
+    if (isBotTurn) {
+      const botTimer = window.setTimeout(() => {
+        if (phaseRef.current !== phase) return;
+        if (activeGameIdRef.current === 'dice') {
+          executeDiceTurnAction(currentActor, [rollSingleDie(), rollSingleDie()], isT1);
+        } else if (activeGameIdRef.current === 'cards') {
+          const leadCard = isT1 ? null : mySide === 'P1' ? p1CardRef.current : p2CardRef.current;
+          const { card, idx } = pickSmartBotResponseCard(botHandCards, leadCard);
+          setBotHandCards((prev) => {
+            const copy = [...prev] as [PlayingCard, PlayingCard, PlayingCard];
+            copy[idx] = drawRandomCard([...prev, ...myHandCards]);
+            return copy.sort((a, b) => a.rank - b.rank) as [PlayingCard, PlayingCard, PlayingCard];
+          });
+          executeCardTurnAction(currentActor, card, isT1);
+        }
+      }, 950);
+      return () => window.clearTimeout(botTimer);
+    }
+
+    // Human Turn Countdown
+    if (timeLeft <= 0) {
+      if (currentActor === mySide) {
+        if (activeGameIdRef.current === 'dice') {
+          handleMyDiceRoll();
+        } else if (activeGameIdRef.current === 'cards') {
+          handleMyCardPlay(0);
+        }
+      }
+      return;
+    }
+
+    const t = window.setTimeout(() => {
+      playArcadeSfx('tick', soundOnRef.current);
+      setTimeLeft((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [stage, phase, timeLeft, firstTurnSide, secondTurnSide, mySide, p2.isBot]);
+
+  // ===========================================================================
+  // SIMULTANEOUS ENGINE FOR PENALTY & RPS ('CHOOSING')
+  // ===========================================================================
+  const computeSimulPayload = (rNum: number, m1: SlotMove, m2: SlotMove): RoundResolutionPayload => {
     const mode = activeGameIdRef.current;
     let winner: 'P1' | 'P2' | 'DRAW' = 'DRAW';
     let damage = 1;
-    let p1Dice: [number, number] | undefined;
-    let p2Dice: [number, number] | undefined;
-    let p1Card: PlayingCard | undefined;
-    let p2Card: PlayingCard | undefined;
 
-    if (mode === 'rps') {
-      winner = judgeRps(m1, m2);
-    } else if (mode === 'penalty') {
-      // Odd rounds: P1 Kicks, P2 Dives as Keeper. Even rounds: P2 Kicks, P1 Dives as Keeper!
-      const p1IsKicker = rNum % 2 === 1;
-      const kickDir = p1IsKicker ? m1 : m2;
-      const diveDir = p1IsKicker ? m2 : m1;
+    if (mode === 'penalty') {
+      const p1Kicks = rNum % 2 === 1;
+      const kickDir = p1Kicks ? m1 : m2;
+      const diveDir = p1Kicks ? m2 : m1;
       if (kickDir === diveDir) {
-        // Keeper saved it!
         winner = 'DRAW';
         damage = 0;
       } else {
-        // Goal scored!
-        winner = p1IsKicker ? 'P1' : 'P2';
+        winner = p1Kicks ? 'P1' : 'P2';
         damage = 1;
       }
-    } else if (mode === 'dice') {
-      p1Dice = [rollSingleDie(), rollSingleDie()];
-      p2Dice = [rollSingleDie(), rollSingleDie()];
-      const sum1 = p1Dice[0] + p1Dice[1];
-      const sum2 = p2Dice[0] + p2Dice[1];
-      if (sum1 > sum2) {
-        winner = 'P1';
-        damage = p1Dice[0] === p1Dice[1] ? 2 : 1;
-      } else if (sum2 > sum1) {
-        winner = 'P2';
-        damage = p2Dice[0] === p2Dice[1] ? 2 : 1;
-      } else {
-        winner = 'DRAW';
-        damage = 0;
-      }
-    } else if (mode === 'cards') {
-      p1Card = c1 || drawRandomCard();
-      p2Card = c2 || drawRandomCard([p1Card]);
-      if (p1Card.rank > p2Card.rank) {
-        winner = 'P1';
-        damage = 1;
-      } else if (p2Card.rank > p1Card.rank) {
-        winner = 'P2';
-        damage = 1;
-      } else {
-        winner = 'DRAW';
-        damage = 0;
-      }
+    } else {
+      winner = judgeRps(m1, m2);
+      damage = winner === 'DRAW' ? 0 : 1;
     }
 
     const nextH1 = winner === 'P2' ? Math.max(0, p1HeartsRef.current - damage) : p1HeartsRef.current;
@@ -1292,22 +1594,93 @@ export const RpsArcadeGame: React.FC = () => {
       p2Hearts: nextH2,
       winner,
       damage,
-      p1Dice,
-      p2Dice,
-      p1Card,
-      p2Card,
     };
   };
 
+  useEffect(() => {
+    if (stage !== 'PLAYING' || phase !== 'CHOOSING') return;
+
+    if (p2.isBot && !peerPickRef.current && timeLeft === 3) {
+      const bm = randomSlotMove();
+      peerPickRef.current = bm;
+      setPeerPick(bm);
+    }
+
+    if (myPick && peerPick && (mySide === 'P1' || p2.isBot)) {
+      const t = window.setTimeout(() => {
+        if (phaseRef.current !== 'CHOOSING') return;
+        const m1 = mySide === 'P1' ? myPick : peerPick;
+        const m2 = mySide === 'P1' ? peerPick : myPick;
+        const resPayload = computeSimulPayload(roundRef.current, m1, m2);
+        if (duelChRef.current && !p2.isBot) {
+          duelChRef.current.send({
+            type: 'broadcast',
+            event: 'duel:resolve',
+            payload: resPayload,
+          });
+        } else {
+          applyRoundResult(resPayload);
+        }
+      }, 280);
+      return () => window.clearTimeout(t);
+    }
+
+    if (timeLeft <= 0) {
+      const fm = myPickRef.current || randomSlotMove();
+      const fp = peerPickRef.current || randomSlotMove();
+      if (!myPickRef.current) setMyPick(fm);
+
+      if (mySide === 'P1' || p2.isBot) {
+        const m1 = mySide === 'P1' ? fm : fp;
+        const m2 = mySide === 'P1' ? fp : fm;
+        const resPayload = computeSimulPayload(roundRef.current, m1, m2);
+        if (duelChRef.current && !p2.isBot) {
+          duelChRef.current.send({
+            type: 'broadcast',
+            event: 'duel:resolve',
+            payload: resPayload,
+          });
+        } else {
+          applyRoundResult(resPayload);
+        }
+      }
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      playArcadeSfx('tick', soundOnRef.current);
+      setTimeLeft((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [stage, phase, timeLeft, myPick, peerPick, mySide, p2.isBot]);
+
+  const handlePressSimulSlot = (slot: SlotMove) => {
+    if (phase !== 'CHOOSING') return;
+    setMyPick(slot);
+    myPickRef.current = slot;
+    playArcadeSfx('pick', soundOn);
+
+    if (duelChRef.current && !p2.isBot) {
+      duelChRef.current.send({
+        type: 'broadcast',
+        event: 'duel:pick',
+        payload: { round, senderId: meAsPlayer.id, move: slot },
+      });
+    }
+  };
+
+  // ===========================================================================
+  // SHARED ROUND RESOLUTION & NEXT-ROUND TRANSITION
+  // ===========================================================================
   const applyRoundResult = (res: RoundResolutionPayload) => {
     if (phaseRef.current === 'REVEAL' || phaseRef.current === 'MATCH_END') return;
 
     setShownP1Move(res.p1Move);
     setShownP2Move(res.p2Move);
-    if (res.p1Dice) setShownP1Dice(res.p1Dice);
-    if (res.p2Dice) setShownP2Dice(res.p2Dice);
-    if (res.p1Card) setShownP1Card(res.p1Card);
-    if (res.p2Card) setShownP2Card(res.p2Card);
+    if (res.p1Dice) setP1RolledDice(res.p1Dice);
+    if (res.p2Dice) setP2RolledDice(res.p2Dice);
+    if (res.p1Card) setP1TableCard(res.p1Card);
+    if (res.p2Card) setP2TableCard(res.p2Card);
 
     setP1Hearts(res.p1Hearts);
     setP2Hearts(res.p2Hearts);
@@ -1319,6 +1692,8 @@ export const RpsArcadeGame: React.FC = () => {
     const mode = activeGameIdRef.current;
     if (mode === 'penalty') {
       playArcadeSfx('kick', soundOnRef.current);
+      const kickerSide: 'P1' | 'P2' = res.round % 2 === 1 ? 'P1' : 'P2';
+      setPenaltyHistory((prev) => [...prev.slice(-9), { side: kickerSide, scored: res.winner !== 'DRAW' }]);
     }
 
     if (res.winner === 'DRAW') {
@@ -1333,9 +1708,9 @@ export const RpsArcadeGame: React.FC = () => {
       if (mode === 'penalty') {
         setStatusBadge('⚽ GOOOL!');
       } else if (res.damage >= 2) {
-        setStatusBadge('⚡ 2× ZARBA!');
+        setStatusBadge('⚡ DUBL -2 ❤️');
       } else {
-        setStatusBadge(iWon ? '💥 -1 ❤️' : '💔 -1 ❤️');
+        setStatusBadge(iWon ? '💥 ZARBA -1 ❤️' : '💔 -1 ❤️');
       }
 
       spawnFloatingFx(iWon ? '💥🔥' : '💔');
@@ -1370,9 +1745,7 @@ export const RpsArcadeGame: React.FC = () => {
             id: `arc_${Date.now()}`,
             currency: 'COINS',
             amount: prize,
-            description: didIWin
-              ? `${activeGameMeta.title} 🏆`
-              : `${activeGameMeta.title}`,
+            description: didIWin ? `${activeGameMeta.title} 🏆` : `${activeGameMeta.title}`,
             created_at: new Date().toISOString(),
           }).catch(() => {});
         }
@@ -1407,18 +1780,14 @@ export const RpsArcadeGame: React.FC = () => {
   };
 
   const advanceToRound = (nextR: number) => {
-    // Replace played card slot with a fresh card from deck
-    if (activeGameIdRef.current === 'cards' && myPickRef.current) {
-      const slotIdx = myPickRef.current === 'LEFT' ? 0 : myPickRef.current === 'CENTER' ? 1 : 2;
+    const mode = activeGameIdRef.current;
+
+    if (mode === 'cards' && usedCardIdxRef.current !== null) {
+      const idx = usedCardIdxRef.current;
       setMyHandCards((prev) => {
-        const replacement = drawRandomCard(prev);
-        const copy: [PlayingCard, PlayingCard, PlayingCard] = [...prev] as [
-          PlayingCard,
-          PlayingCard,
-          PlayingCard,
-        ];
-        copy[slotIdx] = replacement;
-        return copy;
+        const copy = [...prev] as [PlayingCard, PlayingCard, PlayingCard];
+        copy[idx] = drawRandomCard(prev);
+        return copy.sort((a, b) => a.rank - b.rank) as [PlayingCard, PlayingCard, PlayingCard];
       });
     }
 
@@ -1426,17 +1795,24 @@ export const RpsArcadeGame: React.FC = () => {
     roundRef.current = nextR;
     setMyPick(null);
     setPeerPick(null);
-    setMyPickedCard(null);
-    setPeerPickedCard(null);
     myPickRef.current = null;
     peerPickRef.current = null;
-    myPickedCardRef.current = null;
-    peerPickedCardRef.current = null;
+    setP1RolledDice(null);
+    setP2RolledDice(null);
+    p1DiceRef.current = null;
+    p2DiceRef.current = null;
+    setP1TableCard(null);
+    setP2TableCard(null);
+    p1CardRef.current = null;
+    p2CardRef.current = null;
+    setUsedCardIdx(null);
+    usedCardIdxRef.current = null;
     setShownP1Move('LEFT');
     setShownP2Move('LEFT');
     setStatusBadge('');
-    setTimeLeft(ROUND_SECONDS);
-    setPhase('CHOOSING');
+    setTimeLeft(getTurnSecondsForMode(mode));
+    if (mode === 'penalty') playArcadeSfx('whistle', soundOnRef.current);
+    setPhase(getInitialPhaseForMode(mode));
   };
 
   // Live 2-Player Table Sync
@@ -1478,19 +1854,24 @@ export const RpsArcadeGame: React.FC = () => {
       })
       .on('broadcast', { event: 'duel:start' }, ({ payload }) => {
         if (!payload?.p1 || !payload?.p2) return;
-        if (payload.gameId) setActiveGameId(payload.gameId as ArcadeGameId);
+        const gId = (payload.gameId as ArcadeGameId) || activeGameIdRef.current;
+        setActiveGameId(gId);
         const resolvedSide: 'P1' | 'P2' = payload.p1.id === meAsPlayer.id ? 'P1' : 'P2';
-        launchWithVsIntro(payload.p1, payload.p2, resolvedSide);
+        launchWithVsIntro(payload.p1, payload.p2, resolvedSide, gId);
+      })
+      .on('broadcast', { event: 'duel:seq_turn' }, ({ payload }) => {
+        if (!payload || payload.round !== roundRef.current) return;
+        if (payload.dice) {
+          executeDiceTurnAction(payload.side, payload.dice, payload.isTurn1);
+        } else if (payload.card) {
+          executeCardTurnAction(payload.side, payload.card, payload.isTurn1);
+        }
       })
       .on('broadcast', { event: 'duel:pick' }, ({ payload }) => {
         if (!payload || payload.senderId === meAsPlayer.id) return;
         if (payload.round !== roundRef.current) return;
         peerPickRef.current = payload.move;
         setPeerPick(payload.move);
-        if (payload.card) {
-          peerPickedCardRef.current = payload.card;
-          setPeerPickedCard(payload.card);
-        }
       })
       .on('broadcast', { event: 'duel:resolve' }, ({ payload }) => {
         if (!payload) return;
@@ -1520,97 +1901,6 @@ export const RpsArcadeGame: React.FC = () => {
       });
 
     duelChRef.current = ch;
-  };
-
-  // Continuous 5s Countdown Engine
-  useEffect(() => {
-    if (stage !== 'PLAYING' || phase !== 'CHOOSING') return;
-
-    if (p2.isBot && !peerPickRef.current && timeLeft === 3) {
-      const bm = randomSlotMove();
-      const bc = drawRandomCard(myHandCards);
-      peerPickRef.current = bm;
-      peerPickedCardRef.current = bc;
-      setPeerPick(bm);
-      setPeerPickedCard(bc);
-    }
-
-    if (myPick && peerPick && (mySide === 'P1' || p2.isBot)) {
-      const t = window.setTimeout(() => {
-        if (phaseRef.current !== 'CHOOSING') return;
-        const m1 = mySide === 'P1' ? myPick : peerPick;
-        const m2 = mySide === 'P1' ? peerPick : myPick;
-        const c1 = mySide === 'P1' ? myPickedCardRef.current || undefined : peerPickedCardRef.current || undefined;
-        const c2 = mySide === 'P1' ? peerPickedCardRef.current || undefined : myPickedCardRef.current || undefined;
-        const resPayload = computeRoundPayload(roundRef.current, m1, m2, c1, c2);
-
-        if (duelChRef.current && !p2.isBot) {
-          duelChRef.current.send({
-            type: 'broadcast',
-            event: 'duel:resolve',
-            payload: resPayload,
-          });
-        } else {
-          applyRoundResult(resPayload);
-        }
-      }, 300);
-      return () => window.clearTimeout(t);
-    }
-
-    if (timeLeft <= 0) {
-      const fm = myPickRef.current || randomSlotMove();
-      const fp = peerPickRef.current || randomSlotMove();
-      const fc = myPickedCardRef.current || myHandCards[0];
-      const fpc = peerPickedCardRef.current || drawRandomCard([fc]);
-      if (!myPickRef.current) {
-        setMyPick(fm);
-        setMyPickedCard(fc);
-      }
-
-      if (mySide === 'P1' || p2.isBot) {
-        const m1 = mySide === 'P1' ? fm : fp;
-        const m2 = mySide === 'P1' ? fp : fm;
-        const c1 = mySide === 'P1' ? fc : fpc;
-        const c2 = mySide === 'P1' ? fpc : fc;
-        const resPayload = computeRoundPayload(roundRef.current, m1, m2, c1, c2);
-
-        if (duelChRef.current && !p2.isBot) {
-          duelChRef.current.send({
-            type: 'broadcast',
-            event: 'duel:resolve',
-            payload: resPayload,
-          });
-        } else {
-          applyRoundResult(resPayload);
-        }
-      }
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      playArcadeSfx('tick', soundOnRef.current);
-      setTimeLeft((s) => Math.max(0, s - 1));
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [stage, phase, timeLeft, myPick, peerPick, mySide, p2.isBot]);
-
-  const handlePressConsoleButton = (slot: SlotMove) => {
-    if (phase !== 'CHOOSING') return;
-    const slotIdx = slot === 'LEFT' ? 0 : slot === 'CENTER' ? 1 : 2;
-    const pickedCard = myHandCards[slotIdx];
-    setMyPick(slot);
-    setMyPickedCard(pickedCard);
-    myPickRef.current = slot;
-    myPickedCardRef.current = pickedCard;
-    playArcadeSfx('pick', soundOn);
-
-    if (duelChRef.current && !p2.isBot) {
-      duelChRef.current.send({
-        type: 'broadcast',
-        event: 'duel:pick',
-        payload: { round, senderId: meAsPlayer.id, move: slot, card: pickedCard },
-      });
-    }
   };
 
   const swapAutoChallenger = () => {
@@ -1701,13 +1991,53 @@ export const RpsArcadeGame: React.FC = () => {
   const penaltyDiveDir = p1IsKicker ? shownP2Move : shownP1Move;
   const penaltyIsGoal = lastOutcome !== 'DRAW';
 
+  // Crystal-clear Turn Ownership Banner computation
+  const isMySequentialTurn =
+    (phase === 'TURN_1' || phase === 'TURN_2') && activeTurnSide === mySide;
+  const opponentFirstName = (mySide === 'P1' ? p2.name : leftP.name).split(' ')[0];
+
+  const getLiveTurnBanner = (): { text: string; tone: 'mine' | 'opp' | 'action' } => {
+    if (phase === 'REVEAL' || phase === 'MATCH_END') {
+      return { text: statusBadge || '⚔️', tone: 'action' };
+    }
+    if (activeGameId === 'dice') {
+      if (phase === 'ANIM_1' || phase === 'ANIM_2') {
+        return { text: '🎲 Zar aylanmoqda...', tone: 'action' };
+      }
+      if (isMySequentialTurn) {
+        const oppDice = mySide === 'P1' ? p2RolledDice : p1RolledDice;
+        const targetStr = oppDice ? ` (${oppDice[0] + oppDice[1]} dan oshiring)` : '';
+        return { text: `🎲 SIZNING NAVBATINGIZ${targetStr}`, tone: 'mine' };
+      }
+      return { text: `⏳ ${opponentFirstName} navbati...`, tone: 'opp' };
+    }
+    if (activeGameId === 'cards') {
+      if (isMySequentialTurn) {
+        const oppCard = mySide === 'P1' ? p2TableCard : p1TableCard;
+        const targetStr = oppCard ? ` (${oppCard.label} dan katta)` : '';
+        return { text: `🃏 SIZNING NAVBATINGIZ${targetStr}`, tone: 'mine' };
+      }
+      return { text: `⏳ ${opponentFirstName} karta tanlamoqda...`, tone: 'opp' };
+    }
+    if (activeGameId === 'penalty') {
+      if (myPick) return { text: '✓ Tanlandi • Zarba kutilmoqda...', tone: 'action' };
+      return amIKicker
+        ? { text: '⚽ SIZ TEPASIZ • Burchak tanlang!', tone: 'mine' }
+        : { text: '🧤 SIZ DARVOZABON • Sakrash burchagi!', tone: 'opp' };
+    }
+    // RPS
+    if (myPick) return { text: `✓ Tayyor • ${opponentFirstName} kutilmoqda...`, tone: 'action' };
+    return { text: '✊✌️🖐️ Yurish tanlang!', tone: 'mine' };
+  };
+
+  const turnBanner = getLiveTurnBanner();
+
   // =========================================================================
-  // STAGE 1: VISUAL-FIRST MATCHMAKING & PARTNER PICKER ('LOBBY')
+  // STAGE 1: VISUAL-FIRST MATCHMAKING LOBBY
   // =========================================================================
   if (stage === 'LOBBY') {
     return (
       <div className="min-h-screen bg-[#120d24] text-white flex flex-col justify-between p-4 relative overflow-hidden select-none">
-        {/* Rich Blurred Game Cover Atmosphere */}
         <img
           src={activeGameMeta.coverImg}
           alt=""
@@ -1716,7 +2046,6 @@ export const RpsArcadeGame: React.FC = () => {
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#120d24]/70 via-[#1a1133]/85 to-[#0d091a]" />
 
         <div className="relative z-10 space-y-4">
-          {/* Top Bar */}
           <div className="flex items-center justify-between">
             <button
               type="button"
@@ -1726,7 +2055,6 @@ export const RpsArcadeGame: React.FC = () => {
               <ChevronLeft className="w-5 h-5" />
             </button>
 
-            {/* Visual Thumbnail Game Switcher */}
             <div className="flex items-center gap-1.5 bg-black/40 backdrop-blur-xl p-1 rounded-full border border-white/15">
               {ARCADE_GAMES_CATALOG.map((g) => {
                 const active = g.id === activeGameId;
@@ -1739,7 +2067,9 @@ export const RpsArcadeGame: React.FC = () => {
                       navigate(`/games/play/${g.id}`, { replace: true });
                     }}
                     className={`relative w-9 h-9 rounded-full overflow-hidden border-2 transition cursor-pointer ${
-                      active ? 'border-amber-300 scale-105 shadow-md' : 'border-transparent opacity-60 hover:opacity-100'
+                      active
+                        ? 'border-amber-300 scale-105 shadow-md'
+                        : 'border-transparent opacity-60 hover:opacity-100'
                     }`}
                     title={g.title}
                   >
@@ -1755,7 +2085,6 @@ export const RpsArcadeGame: React.FC = () => {
             </div>
           </div>
 
-          {/* Visual Hero Cover Banner + VS Stage */}
           <div className="relative rounded-[30px] overflow-hidden border border-white/20 bg-white/8 backdrop-blur-2xl shadow-2xl">
             <div className="relative h-32 w-full overflow-hidden">
               <img src={activeGameMeta.coverImg} alt="" className="w-full h-full object-cover" />
@@ -1770,7 +2099,6 @@ export const RpsArcadeGame: React.FC = () => {
             </div>
 
             <div className="p-4 space-y-4 bg-[#191230]/90">
-              {/* YOU vs PARTNER Visual Stage */}
               <div className="flex items-center justify-around py-1">
                 <div className="flex flex-col items-center gap-1.5 w-24">
                   <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-rose-500 to-amber-400 shadow-[0_0_20px_rgba(244,63,94,0.45)]">
@@ -1819,7 +2147,6 @@ export const RpsArcadeGame: React.FC = () => {
                 </div>
               </div>
 
-              {/* Primary Action CTA */}
               {waitingForFriend ? (
                 <div className="flex items-center gap-2">
                   <button
@@ -1854,7 +2181,6 @@ export const RpsArcadeGame: React.FC = () => {
                 </button>
               )}
 
-              {/* Compact Visual Room-Code Bar */}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1891,7 +2217,6 @@ export const RpsArcadeGame: React.FC = () => {
             </div>
           </div>
 
-          {/* Clean Portrait Grid of Online Challengers */}
           <div className="rounded-[28px] bg-white/7 backdrop-blur-xl border border-white/15 p-3.5">
             <div className="grid grid-cols-4 gap-2.5">
               {partnerPool.slice(0, 8).map((cand) => (
@@ -1975,11 +2300,22 @@ export const RpsArcadeGame: React.FC = () => {
     { slot: 'RIGHT', cls: 'from-[#38bdf8] to-[#0284c7] border-[#075985] shadow-[0_5px_0_#0c4a6e]' },
   ];
 
+  const isP1Highlighted =
+    activeTurnSide === 'P1' || (activeGameId === 'penalty' && p1IsKicker && phase === 'CHOOSING');
+  const isP2Highlighted =
+    activeTurnSide === 'P2' || (activeGameId === 'penalty' && !p1IsKicker && phase === 'CHOOSING');
+
+  const leadTableCardForMe =
+    activeGameId === 'cards' && phase === 'TURN_2' && activeTurnSide === mySide
+      ? mySide === 'P1'
+        ? p2TableCard
+        : p1TableCard
+      : null;
+
   return (
     <div className="min-h-screen flex flex-col justify-between bg-[#1c162e] text-white relative overflow-hidden select-none">
       <GiftOverlay gift={activeGiftAnim} />
 
-      {/* Floating Reactions Stream */}
       <div className="pointer-events-none fixed bottom-24 right-0 z-40 w-28 h-48 overflow-visible">
         {floatingFx.map((fx) => (
           <div
@@ -2012,7 +2348,7 @@ export const RpsArcadeGame: React.FC = () => {
               {activeGameMeta.title}
             </div>
             <div className="text-[9.5px] font-bold text-white/70 truncate">
-              #{tableCode} • {leftP.name.split(' ')[0]}
+              #{tableCode} • {round}-raund
             </div>
           </div>
         </div>
@@ -2079,24 +2415,26 @@ export const RpsArcadeGame: React.FC = () => {
         <div className="px-2.5 pt-1.5">
           <div className="relative rounded-[18px] overflow-hidden border-x-[6px] border-t-[4px] border-b-[6px] border-[#52180e] bg-[#1a1336] shadow-[inset_0_10px_28px_rgba(0,0,0,0.85)]">
             <img
-              src={activeGameId === 'penalty' ? '/assets/game-cover-penalty.jpg' : '/assets/balcony-arena.jpg'}
+              src={activeGameMeta.coverImg}
               alt=""
-              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30 mix-blend-luminosity"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-24 mix-blend-luminosity"
             />
             <div
               className="pointer-events-none absolute inset-0"
               style={{
                 background:
                   activeGameId === 'penalty'
-                    ? 'radial-gradient(ellipse at 50% 0%, rgba(56,189,248,0.28) 0%, rgba(15,23,42,0.75) 60%, rgba(6,78,59,0.9) 100%)'
+                    ? 'radial-gradient(ellipse at 50% 0%, rgba(56,189,248,0.28) 0%, rgba(15,23,42,0.75) 60%, rgba(6,78,59,0.92) 100%)'
+                    : activeGameId === 'dice'
+                    ? 'radial-gradient(ellipse at 50% 0%, rgba(251,191,36,0.22) 0%, rgba(6,78,59,0.72) 55%, rgba(4,47,46,0.95) 100%)'
                     : 'radial-gradient(ellipse at 50% 0%, rgba(196,181,253,0.4) 0%, rgba(67,44,122,0.55) 52%, rgba(22,12,52,0.92) 100%)',
               }}
             />
 
-            {/* TOP VS SCOREBOARD RIBBON */}
+            {/* TOP VS SCOREBOARD WITH GLOWING ACTIVE-TURN AVATAR HALO */}
             <div className="relative z-20 px-2 pt-2 flex items-center gap-1.5">
               <div className="flex-1 relative flex items-center rounded-2xl border-2 border-white/90 overflow-visible shadow-[0_6px_16px_rgba(0,0,0,0.5)]">
-                {/* Left Red Side */}
+                {/* Left Red Side (P1) */}
                 <div
                   className={`flex-1 flex items-center gap-1.5 pl-1.5 pr-4 py-1 rounded-l-[14px] bg-gradient-to-r from-[#eb4034] to-[#d62c2c] transition ${
                     hitSide === 'P1' ? 'brightness-150 scale-[0.96]' : ''
@@ -2106,10 +2444,12 @@ export const RpsArcadeGame: React.FC = () => {
                     <img
                       src={leftP.avatar || '/assets/avatar-abrorbek.jpg'}
                       alt=""
-                      className="w-9 h-9 rounded-full object-cover object-top border-2 border-white shadow"
+                      className={`w-9 h-9 rounded-full object-cover object-top border-2 border-white shadow ${
+                        isP1Highlighted ? 'animate-turn-halo' : ''
+                      }`}
                     />
                     {activeGameId === 'penalty' && (
-                      <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-950 border border-white flex items-center justify-center text-[9px]">
+                      <span className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full bg-slate-950 border border-amber-300 flex items-center justify-center text-[9.5px]">
                         {p1IsKicker ? '⚽' : '🧤'}
                       </span>
                     )}
@@ -2128,7 +2468,7 @@ export const RpsArcadeGame: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Sword Crest */}
+                {/* Center Sword Crest */}
                 <div className="absolute left-1/2 -translate-x-1/2 -top-2 z-30 pointer-events-none drop-shadow-[0_3px_6px_rgba(0,0,0,0.65)]">
                   <svg viewBox="0 0 36 48" className="w-8 h-10">
                     <polygon points="14,6 22,6 24,30 18,38 12,30" fill="#bae6fd" stroke="#0284c7" strokeWidth="2" />
@@ -2139,7 +2479,7 @@ export const RpsArcadeGame: React.FC = () => {
                   </svg>
                 </div>
 
-                {/* Right Blue Side */}
+                {/* Right Blue Side (P2) */}
                 <div
                   className={`flex-1 flex items-center justify-end gap-1.5 pr-1.5 pl-4 py-1 rounded-r-[14px] bg-gradient-to-l from-[#3b72e6] to-[#2554c7] text-right transition ${
                     hitSide === 'P2' ? 'brightness-150 scale-[0.96]' : ''
@@ -2165,10 +2505,12 @@ export const RpsArcadeGame: React.FC = () => {
                     <img
                       src={p2.avatar || '/assets/avatar-jasur.jpg'}
                       alt=""
-                      className="w-9 h-9 rounded-full object-cover object-top border-2 border-white shadow"
+                      className={`w-9 h-9 rounded-full object-cover object-top border-2 border-white shadow ${
+                        isP2Highlighted ? 'animate-turn-halo' : ''
+                      }`}
                     />
                     {activeGameId === 'penalty' && (
-                      <span className="absolute -bottom-1 -left-1 w-4 h-4 rounded-full bg-slate-950 border border-white flex items-center justify-center text-[9px]">
+                      <span className="absolute -bottom-1 -left-1 w-4.5 h-4.5 rounded-full bg-slate-950 border border-amber-300 flex items-center justify-center text-[9.5px]">
                         {!p1IsKicker ? '⚽' : '🧤'}
                       </span>
                     )}
@@ -2192,32 +2534,52 @@ export const RpsArcadeGame: React.FC = () => {
               </button>
             </div>
 
-            {/* BLUE PENNANT COUNTDOWN + REALISTIC 3D STAGE */}
-            <div className="relative z-10 pt-0.5 pb-1.5 px-2.5 flex flex-col items-center">
+            {/* LIVE TURN BANNER + TIMER BADGE + SHOOTOUT TRACKER */}
+            <div className="relative z-20 px-2.5 pt-1.5 flex items-center justify-between gap-2">
               <div
-                className={`relative z-30 w-11 h-12 border-2 shadow-[0_6px_16px_rgba(29,78,216,0.65)] flex items-center justify-center transition ${
-                  phase === 'CHOOSING' && timeLeft <= 2
-                    ? 'bg-gradient-to-b from-rose-500 to-red-700 border-amber-200 scale-105'
-                    : 'bg-gradient-to-b from-[#4f94f8] to-[#2563eb] border-sky-200/85'
+                className={`flex-1 py-1 px-3 rounded-full border text-[10.5px] font-black flex items-center justify-between shadow-md transition ${
+                  turnBanner.tone === 'mine'
+                    ? 'bg-gradient-to-r from-emerald-500/35 to-amber-500/35 border-amber-300 text-amber-100'
+                    : turnBanner.tone === 'opp'
+                    ? 'bg-sky-500/25 border-sky-300/60 text-sky-100'
+                    : 'bg-slate-950/75 border-amber-300/70 text-amber-200'
                 }`}
-                style={{ clipPath: 'polygon(0 0, 100% 0, 100% 76%, 50% 100%, 0 76%)' }}
               >
-                <div className="w-7 h-7 -mt-1.5 rounded-full border border-dashed border-white/80 flex items-center justify-center">
-                  <span className="text-base font-black text-amber-200">
-                    {phase === 'CHOOSING' ? timeLeft : '⚔️'}
-                  </span>
-                </div>
+                <span className="truncate">{turnBanner.text}</span>
+                <span
+                  className={`ml-2 px-1.5 py-0.2 rounded-full text-[10px] font-black shrink-0 ${
+                    timeLeft <= 2 && (phase === 'CHOOSING' || phase === 'TURN_1' || phase === 'TURN_2')
+                      ? 'bg-rose-500 text-white animate-pulse'
+                      : 'bg-black/45 text-amber-300'
+                  }`}
+                >
+                  {phase === 'CHOOSING' || phase === 'TURN_1' || phase === 'TURN_2' ? `${timeLeft}s` : '⚔️'}
+                </span>
               </div>
 
-              {statusBadge && (
-                <div className="absolute top-12 z-30 px-3 py-0.5 rounded-full bg-slate-950/90 border border-amber-300/80 text-xs font-black text-amber-200 shadow-xl animate-vs-slam">
-                  {statusBadge}
+              {/* 5-Kick Shootout Tracker for Penalty */}
+              {activeGameId === 'penalty' && penaltyHistory.length > 0 && (
+                <div className="px-2 py-1 rounded-full bg-black/55 border border-white/20 flex items-center gap-1 shrink-0">
+                  {penaltyHistory.slice(-5).map((k, idx) => (
+                    <span
+                      key={idx}
+                      className={`w-2.5 h-2.5 rounded-full ${
+                        k.scored ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : 'bg-rose-500'
+                      }`}
+                    />
+                  ))}
                 </div>
               )}
+            </div>
 
-              {/* 1. RPS 3D HANDS */}
+            {/* 3D ARENA STAGE */}
+            <div className="relative z-10 pt-1 pb-1.5 px-2.5 flex flex-col items-center">
+              {/* 1. RPS 3D HANDS + IMPACT SHOCKWAVE */}
               {activeGameId === 'rps' && (
-                <div className="w-full flex items-end justify-around -mt-3">
+                <div className="relative w-full flex items-end justify-around">
+                  {phase === 'REVEAL' && lastOutcome !== 'DRAW' && (
+                    <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border-4 border-amber-300 animate-shockwave z-20" />
+                  )}
                   <Sculpted3DHand
                     move={
                       phase === 'REVEAL' || phase === 'MATCH_END'
@@ -2227,7 +2589,9 @@ export const RpsArcadeGame: React.FC = () => {
                         : 'LEFT'
                     }
                     pumping={phase === 'CHOOSING'}
+                    readyBadge={Boolean(mySide === 'P1' ? myPick : peerPick)}
                     isWinner={phase === 'REVEAL' && lastOutcome === 'P1'}
+                    isLoser={phase === 'REVEAL' && lastOutcome === 'P2'}
                   />
                   <Sculpted3DHand
                     move={
@@ -2239,43 +2603,52 @@ export const RpsArcadeGame: React.FC = () => {
                     }
                     pumping={phase === 'CHOOSING'}
                     mirrored
+                    readyBadge={Boolean(mySide === 'P2' ? myPick : peerPick)}
                     isWinner={phase === 'REVEAL' && lastOutcome === 'P2'}
+                    isLoser={phase === 'REVEAL' && lastOutcome === 'P1'}
                   />
                 </div>
               )}
 
-              {/* 2. REALISTIC STADIUM PENALTY */}
+              {/* 2. INTERACTIVE 3D STADIUM PENALTY */}
               {activeGameId === 'penalty' && (
                 <RealisticPenaltyArena
                   phase={phase}
                   shotDir={penaltyShotDir}
                   diveDir={penaltyDiveDir}
                   isGoal={penaltyIsGoal}
+                  amIKicker={amIKicker}
+                  myPick={myPick}
+                  onSelectZone={handlePressSimulSlot}
                 />
               )}
 
-              {/* 3. REALISTIC EMERALD CASINO DICE CUPS */}
+              {/* 3. TURN-BY-TURN LUXURY VELVET DICE TABLE */}
               {activeGameId === 'dice' && (
-                <RealisticDiceTable
-                  rolling={phase === 'CHOOSING'}
-                  p1Dice={shownP1Dice}
-                  p2Dice={shownP2Dice}
+                <TurnBasedDiceTable
+                  phase={phase}
+                  firstSide={firstTurnSide}
+                  p1Dice={p1RolledDice}
+                  p2Dice={p2RolledDice}
                   winner={lastOutcome}
                 />
               )}
 
-              {/* 4. REALISTIC ROYAL CARDS TABLE */}
+              {/* 4. TURN-BY-TURN ROYAL CARDS TABLE */}
               {activeGameId === 'cards' && (
-                <div className="w-full py-2 px-4 flex items-center justify-around rounded-2xl bg-gradient-to-b from-indigo-950/65 to-slate-950/85 border border-amber-400/35 -mt-1">
+                <div className="w-full py-2.5 px-4 flex items-center justify-around rounded-2xl bg-gradient-to-b from-indigo-950/75 to-slate-950/90 border-2 border-amber-400/40 shadow-inner">
                   <IllustratedPlayingCard
-                    card={shownP1Card}
-                    faceDown={phase === 'CHOOSING'}
+                    card={p1TableCard}
+                    emptySlot={!p1TableCard}
+                    isActiveTurn={(phase === 'TURN_1' || phase === 'TURN_2') && activeTurnSide === 'P1'}
                     size="lg"
                     isWinner={phase === 'REVEAL' && lastOutcome === 'P1'}
                   />
+                  <div className="text-xs font-black text-amber-300/80">VS</div>
                   <IllustratedPlayingCard
-                    card={shownP2Card}
-                    faceDown={phase === 'CHOOSING'}
+                    card={p2TableCard}
+                    emptySlot={!p2TableCard}
+                    isActiveTurn={(phase === 'TURN_1' || phase === 'TURN_2') && activeTurnSide === 'P2'}
                     size="lg"
                     isWinner={phase === 'REVEAL' && lastOutcome === 'P2'}
                   />
@@ -2287,24 +2660,8 @@ export const RpsArcadeGame: React.FC = () => {
           </div>
         </div>
 
-        {/* Pure Visual LED Status Bar on Cabinet Ledge (No wordy text!) */}
-        <div className="py-1.5 flex items-center justify-center gap-2">
-          {[1, 2, 3, 4, 5].map((dot) => (
-            <span
-              key={dot}
-              className={`w-2 h-2 rounded-full transition ${
-                myPick
-                  ? 'bg-emerald-300 shadow-[0_0_8px_#6ee7b7]'
-                  : dot <= ((round - 1) % 5) + 1
-                  ? 'bg-amber-300 shadow-[0_0_6px_#fcd34d]'
-                  : 'bg-black/35'
-              }`}
-            />
-          ))}
-        </div>
-
-        {/* 3D SLANTED ARCADE CONSOLE DECK (PURE VISUAL TILES) */}
-        <div className="px-2.5 pb-2.5 flex items-center gap-2">
+        {/* 3D SLANTED ARCADE CONSOLE DECK — TAILORED TO EACH GAME'S REAL CONTROLS! */}
+        <div className="px-2.5 pt-2 pb-2.5 flex items-center gap-2">
           <div className="flex flex-col gap-[3px] p-1.5 rounded-lg bg-[#2a1714] border border-black/50 shrink-0">
             {['bg-slate-400', 'bg-cyan-300', 'bg-teal-400', 'bg-lime-400', 'bg-amber-300', 'bg-orange-400'].map(
               (c, idx) => (
@@ -2317,41 +2674,93 @@ export const RpsArcadeGame: React.FC = () => {
             )}
           </div>
 
-          <div
-            className="flex-1 grid grid-cols-3 gap-2 p-2 rounded-2xl bg-gradient-to-b from-[#67e8f9] via-[#a7f3d0] to-[#38bdf8] border-2 border-[#47160d] shadow-[inset_0_3px_10px_rgba(0,0,0,0.4)]"
-            style={{ transform: 'perspective(560px) rotateX(9deg)' }}
-          >
-            {consoleTiles.map((b, idx) => {
-              const active = myPick === b.slot;
-              return (
-                <button
-                  key={b.slot}
-                  type="button"
-                  disabled={phase !== 'CHOOSING'}
-                  onClick={() => handlePressConsoleButton(b.slot)}
-                  className={`relative py-2 rounded-xl bg-gradient-to-b border-2 flex items-center justify-center transition-all cursor-pointer ${
-                    b.cls
-                  } ${
-                    active
-                      ? 'translate-y-[4px] shadow-none ring-2 ring-white brightness-110'
-                      : 'active:translate-y-[4px] active:shadow-none hover:brightness-105'
-                  }`}
-                >
-                  <ConsoleButtonGraphic
-                    gameId={activeGameId}
-                    slot={b.slot}
-                    isKicker={amIKicker}
-                    card={myHandCards[idx]}
-                  />
-                  {active && (
-                    <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black flex items-center justify-center shadow">
-                      ✓
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          {/* MODE A: DICE SINGLE LUXURY GOLDEN ROLL LEVER */}
+          {activeGameId === 'dice' && (
+            <div
+              className="flex-1 p-2 rounded-2xl bg-gradient-to-b from-[#34d399] via-[#10b981] to-[#047857] border-2 border-[#47160d] shadow-[inset_0_3px_10px_rgba(0,0,0,0.45)]"
+              style={{ transform: 'perspective(560px) rotateX(8deg)' }}
+            >
+              <button
+                type="button"
+                disabled={!isMySequentialTurn}
+                onClick={handleMyDiceRoll}
+                className={`w-full py-2.5 px-4 rounded-xl border-2 flex items-center justify-center gap-2.5 font-black text-sm transition-all cursor-pointer ${
+                  isMySequentialTurn
+                    ? 'bg-gradient-to-b from-[#fde047] via-[#fbbf24] to-[#d97706] border-amber-100 text-slate-950 shadow-[0_5px_0_#78350f,0_0_20px_rgba(251,191,36,0.6)] active:translate-y-[4px] active:shadow-none'
+                    : 'bg-slate-900/65 border-white/15 text-white/60 cursor-not-allowed'
+                }`}
+              >
+                <span className="text-2xl leading-none">{isMySequentialTurn ? '🎲' : '⏳'}</span>
+                <span>
+                  {isMySequentialTurn ? 'ZARNI TASHLASH' : `${opponentFirstName} tashlamoqda...`}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* MODE B: CARDS 3-CARD FANNED TACTICAL HAND */}
+          {activeGameId === 'cards' && (
+            <div
+              className="flex-1 grid grid-cols-3 gap-2 p-2 rounded-2xl bg-gradient-to-b from-[#818cf8] via-[#6366f1] to-[#312e81] border-2 border-[#47160d] shadow-[inset_0_3px_10px_rgba(0,0,0,0.45)]"
+              style={{ transform: 'perspective(560px) rotateX(8deg)' }}
+            >
+              {myHandCards.map((c, idx) => {
+                const isUsed = usedCardIdx === idx;
+                const canBeat = Boolean(leadTableCardForMe && c.rank > leadTableCardForMe.rank);
+                return (
+                  <button
+                    key={`${c.label}_${c.suit}_${idx}`}
+                    type="button"
+                    disabled={!isMySequentialTurn || isUsed}
+                    onClick={() => handleMyCardPlay(idx)}
+                    className={`relative py-1 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                      isUsed
+                        ? 'opacity-30 scale-90'
+                        : isMySequentialTurn
+                        ? 'hover:-translate-y-1 active:translate-y-1'
+                        : 'opacity-55 cursor-not-allowed'
+                    }`}
+                  >
+                    <IllustratedPlayingCard card={c} size="sm" canBeatLead={canBeat} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* MODE C: RPS & PENALTY 3 NEON CONSOLE BUTTONS */}
+          {(activeGameId === 'rps' || activeGameId === 'penalty') && (
+            <div
+              className="flex-1 grid grid-cols-3 gap-2 p-2 rounded-2xl bg-gradient-to-b from-[#67e8f9] via-[#a7f3d0] to-[#38bdf8] border-2 border-[#47160d] shadow-[inset_0_3px_10px_rgba(0,0,0,0.4)]"
+              style={{ transform: 'perspective(560px) rotateX(9deg)' }}
+            >
+              {consoleTiles.map((b) => {
+                const active = myPick === b.slot;
+                return (
+                  <button
+                    key={b.slot}
+                    type="button"
+                    disabled={phase !== 'CHOOSING'}
+                    onClick={() => handlePressSimulSlot(b.slot)}
+                    className={`relative py-2 rounded-xl bg-gradient-to-b border-2 flex items-center justify-center transition-all cursor-pointer ${
+                      b.cls
+                    } ${
+                      active
+                        ? 'translate-y-[4px] shadow-none ring-2 ring-white brightness-110'
+                        : 'active:translate-y-[4px] active:shadow-none hover:brightness-105'
+                    }`}
+                  >
+                    <ConsoleActionSvg gameId={activeGameId} slot={b.slot} isKicker={amIKicker} />
+                    {active && (
+                      <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black flex items-center justify-center shadow">
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="flex flex-col gap-[3px] p-1.5 rounded-lg bg-[#2a1714] border border-black/50 shrink-0">
             {['bg-slate-400', 'bg-cyan-300', 'bg-teal-400', 'bg-lime-400', 'bg-amber-300', 'bg-orange-400'].map(
@@ -2379,7 +2788,6 @@ export const RpsArcadeGame: React.FC = () => {
           className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20 mix-blend-screen"
         />
 
-        {/* 5-SEAT VOICE ROW + CHEST */}
         <div className="relative z-10 flex items-start justify-between gap-1.5">
           <div className="flex items-start gap-2.5 overflow-x-auto no-scrollbar py-0.5">
             <button
@@ -2466,8 +2874,7 @@ export const RpsArcadeGame: React.FC = () => {
           </button>
         </div>
 
-        {/* CHAT STREAM + FLOATING GIFT & RECRUIT */}
-        <div className="relative z-10 flex-1 flex items-end justify-between gap-2 my-1.5 min-h-[104px]">
+        <div className="relative z-10 flex-1 flex items-end justify-between gap-2 my-1.5 min-h-[100px]">
           <div className="flex-1 max-h-32 overflow-y-auto no-scrollbar space-y-2 pr-1">
             {messages.length === 0 ? (
               <div className="flex items-start gap-2">
@@ -2566,7 +2973,6 @@ export const RpsArcadeGame: React.FC = () => {
           </div>
         )}
 
-        {/* 4. BOTTOM 6-ICON DOCK */}
         <footer className="relative z-20 pt-1 pb-1 flex items-center gap-1.5">
           <button
             type="button"
@@ -2703,7 +3109,6 @@ export const RpsArcadeGame: React.FC = () => {
               </button>
             </div>
 
-            {/* Visual Cover Thumbnails for Quick Game Switch */}
             <div className="grid grid-cols-4 gap-2">
               {ARCADE_GAMES_CATALOG.map((g) => (
                 <button
@@ -2711,9 +3116,10 @@ export const RpsArcadeGame: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setActiveGameId(g.id);
+                    activeGameIdRef.current = g.id;
                     navigate(`/games/play/${g.id}`, { replace: true });
                     setPartnerModalOpen(false);
-                    resetAndStartMatch(leftP, p2, mySide);
+                    resetAndStartMatch(leftP, p2, mySide, g.id);
                   }}
                   className={`relative h-14 rounded-2xl overflow-hidden border-2 cursor-pointer transition ${
                     activeGameId === g.id ? 'border-amber-300 scale-105 shadow-md' : 'border-white/15 opacity-70'
@@ -2855,8 +3261,8 @@ export const RpsArcadeGame: React.FC = () => {
                 <div className="text-[10px] font-bold text-white/75 mt-1">3 jon</div>
               </div>
               <div className="p-2.5 rounded-2xl bg-white/8">
-                <div className="text-lg">⏱️ 5s</div>
-                <div className="text-[10px] font-bold text-white/75 mt-1">Tanlov</div>
+                <div className="text-lg">🔄 Navbat</div>
+                <div className="text-[10px] font-bold text-white/75 mt-1">Aniq tartib</div>
               </div>
               <div className="p-2.5 rounded-2xl bg-white/8">
                 <div className="text-lg">🪙 +{activeGameMeta.prize}</div>

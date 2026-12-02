@@ -464,4 +464,50 @@
   animation: card-deal-flip 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes dice-drop-bounce {
+  0% { transform: translateY(-42px) scale(0.65) rotate(-65deg); opacity: 0; }
+  45% { transform: translateY(4px) scale(1.06) rotate(12deg); opacity: 1; }
+  72% { transform: translateY(-8px) scale(0.98) rotate(-5deg); opacity: 1; }
+  100% { transform: translateY(0px) scale(1) rotate(var(--die-rot, 0deg)); opacity: 1; }
+}
+.animate-dice-drop {
+  animation: dice-drop-bounce 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes cup-vigorous-shake {
+  0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+  20% { transform: translate(-7px, -9px) rotate(-16deg); }
+  40% { transform: translate(8px, -4px) rotate(14deg); }
+  60% { transform: translate(-6px, -10px) rotate(-13deg); }
+  80% { transform: translate(7px, -5px) rotate(15deg); }
+}
+.animate-cup-shake {
+  animation: cup-vigorous-shake 0.38s ease-in-out infinite;
+}
+
+@keyframes card-glide-table {
+  0% { transform: translateY(34px) scale(0.82) rotate(-8deg); opacity: 0; }
+  100% { transform: translateY(0px) scale(1) rotate(var(--card-tilt, -3deg)); opacity: 1; }
+}
+.animate-card-glide {
+  animation: card-glide-table 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes turn-ring-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.75), 0 0 18px rgba(250, 204, 21, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(250, 204, 21, 0), 0 0 26px rgba(250, 204, 21, 0.85); }
+}
+.animate-turn-halo {
+  animation: turn-ring-pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes clash-shockwave {
+  0% { transform: scale(0.35); opacity: 0.95; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+.animate-shockwave {
+  animation: clash-shockwave 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+
 
