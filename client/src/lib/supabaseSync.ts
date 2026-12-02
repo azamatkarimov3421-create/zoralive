@@ -464,18 +464,31 @@ export async function closeRoomInSupabase(roomId: string): Promise<void> {
 // 3. JONLI CHAT VA XABARLAR (ROOM MESSAGES + REALTIME)
 // ==============================================================================
 
+export function makeClientUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 export async function fetchRoomMessagesFromSupabase(roomId: string) {
-  if (!isSupabaseConfigured) return [];
+  if (!isSupabaseConfigured || !roomId) return [];
   try {
+    // Fetch LATEST 60 messages (descending) then reverse to chronological order
+    // so rooms with >60 messages never freeze on old history!
     const { data, error } = await supabase
       .from('room_messages')
       .select('*')
       .eq('room_id', roomId)
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: false })
       .limit(60);
 
     if (error || !data) return [];
-    return data;
+    return data.slice().reverse();
   } catch (e) {
     console.warn('Failed to fetch room messages:', e);
     return [];
@@ -488,29 +501,60 @@ export async function sendRoomMessageToSupabase(
   content: string,
   messageType = 'CHAT',
   giftId?: string,
-  giftCount = 1
+  giftCount = 1,
+  customId?: string
 ) {
-  if (!isSupabaseConfigured) return null;
+  if (!isSupabaseConfigured || !roomId) return null;
+  const msgId = customId || makeClientUuid();
+  const safeAvatar =
+    user.avatar && !user.avatar.startsWith('data:') ? user.avatar : '/assets/avatar-jasur.jpg';
+  const rowPayload = {
+    id: msgId,
+    room_id: roomId,
+    user_id: user.id,
+    user_name: user.displayName || 'Foydalanuvchi',
+    user_avatar: safeAvatar,
+    vip_level: user.vipLevel || 0,
+    badge: user.vipLevel >= 12 ? 'SVIP12' : user.vipLevel >= 1 ? `VIP${user.vipLevel}` : '',
+    content,
+    message_type: messageType,
+    gift_id: giftId || null,
+    gift_count: giftCount,
+  };
+
   try {
     const { data, error } = await supabase
       .from('room_messages')
-      .insert({
-        room_id: roomId,
-        user_id: user.id,
-        user_name: user.displayName,
-        user_avatar: user.avatar,
-        vip_level: user.vipLevel || 0,
-        badge: user.vipLevel >= 12 ? 'SVIP12' : user.vipLevel >= 1 ? `VIP${user.vipLevel}` : '',
-        content,
-        message_type: messageType,
-        gift_id: giftId || null,
-        gift_count: giftCount,
-      })
+      .insert(rowPayload)
       .select()
       .single();
 
-    if (error) return null;
-    return data;
+    if (!error && data) return data;
+
+    // Auto-heal FK constraint (23503) if roomId or user profile wasn't registered yet
+    if (error) {
+      await syncProfileToSupabase(user).catch(() => {});
+      await supabase
+        .from('rooms')
+        .upsert({
+          id: roomId,
+          host_id: user.id,
+          title: `${user.displayName || 'Zora'} xonasi`,
+          category: 'VOICE',
+          cover_image: safeAvatar,
+          is_live: true,
+          viewer_count: 1,
+          total_diamonds: 0,
+        });
+
+      const retry = await supabase
+        .from('room_messages')
+        .insert(rowPayload)
+        .select()
+        .single();
+      if (!retry.error) return retry.data;
+    }
+    return null;
   } catch (e) {
     console.warn('Failed to send room message to Supabase:', e);
     return null;

@@ -14,6 +14,7 @@ import {
   fetchRoomMessagesFromSupabase,
   subscribeToRoomMessages,
   closeRoomInSupabase,
+  makeClientUuid,
 } from '../lib/supabaseSync';
 import { useAuth } from '../context/AuthContext';
 import { GiftEvent, PkState, RoomChatMessage } from '../types';
@@ -155,18 +156,15 @@ export const VideoRoomPage: React.FC = () => {
         createdAt: r.created_at || new Date().toISOString(),
       }));
       setMessages((prev) => {
+        const existingIds = new Set(prev.map((x) => x.id));
         const combined = [...prev];
         for (const m of mapped) {
-          const isDup = combined.some(
-            (x) =>
-              x.id === m.id ||
-              (x.userId === m.userId &&
-                x.text === m.text &&
-                Math.abs(Date.parse(x.createdAt || '') - Date.parse(m.createdAt || '')) < 4000)
-          );
-          if (!isDup) combined.push(m);
+          if (!existingIds.has(m.id)) {
+            existingIds.add(m.id);
+            combined.push(m);
+          }
         }
-        return combined.slice(-45);
+        return combined.slice(-60);
       });
     });
 
@@ -182,15 +180,7 @@ export const VideoRoomPage: React.FC = () => {
         createdAt: r.created_at || new Date().toISOString(),
       };
       setMessages((prev) =>
-        prev.some(
-          (m) =>
-            m.id === incoming.id ||
-            (m.userId === incoming.userId &&
-              m.text === incoming.text &&
-              Math.abs(Date.parse(m.createdAt || '') - Date.parse(incoming.createdAt || '')) < 4000)
-        )
-          ? prev
-          : [...prev.slice(-45), incoming]
+        prev.some((m) => m.id === incoming.id) ? prev : [...prev.slice(-60), incoming]
       );
     });
 
@@ -208,22 +198,17 @@ export const VideoRoomPage: React.FC = () => {
           createdAt: r.created_at || new Date().toISOString(),
         }));
         setMessages((prev) => {
+          const existingIds = new Set(prev.map((x) => x.id));
           const combined = [...prev];
           let changed = false;
           for (const m of mapped) {
-            const isDup = combined.some(
-              (x) =>
-                x.id === m.id ||
-                (x.userId === m.userId &&
-                  x.text === m.text &&
-                  Math.abs(Date.parse(x.createdAt || '') - Date.parse(m.createdAt || '')) < 4000)
-            );
-            if (!isDup) {
+            if (!existingIds.has(m.id)) {
+              existingIds.add(m.id);
               combined.push(m);
               changed = true;
             }
           }
-          return changed ? combined.slice(-45) : prev;
+          return changed ? combined.slice(-60) : prev;
         });
       });
     }, 1000);
@@ -266,15 +251,7 @@ export const VideoRoomPage: React.FC = () => {
     };
     const onMsg = (msg: RoomChatMessage) =>
       setMessages((prev) =>
-        prev.some(
-          (m) =>
-            m.id === msg.id ||
-            (m.userId === msg.userId &&
-              m.text === msg.text &&
-              Math.abs(Date.parse(m.createdAt || '') - Date.parse(msg.createdAt || '')) < 4000)
-        )
-          ? prev
-          : [...prev.slice(-45), msg]
+        prev.some((m) => m.id === msg.id) ? prev : [...prev.slice(-60), msg]
       );
     const onPk = (nextPk: PkState | null) => {
       setPk(nextPk);
@@ -538,14 +515,13 @@ export const VideoRoomPage: React.FC = () => {
     await startCamera();
   };
 
-  const sendChat = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = chatText.trim();
+  const dispatchVideoChatText = (rawText: string) => {
+    const text = rawText.trim();
     if (!text || !roomId) return;
-    setChatText('');
+    const msgId = makeClientUuid();
 
     const optimisticMsg: RoomChatMessage = {
-      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: msgId,
       type: 'CHAT',
       userId: user?.id || 'guest',
       displayName: user?.displayName || user?.username || 'Mehmon',
@@ -556,12 +532,20 @@ export const VideoRoomPage: React.FC = () => {
       text,
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev.slice(-45), optimisticMsg]);
+    setMessages((prev) => (prev.some((m) => m.id === msgId) ? prev : [...prev.slice(-60), optimisticMsg]));
 
-    getSocket().emit('room:chat', { roomId, text });
+    getSocket().emit('room:chat', { id: msgId, roomId, text });
     if (user) {
-      sendRoomMessageToSupabase(roomId, user, text).catch(() => {});
+      sendRoomMessageToSupabase(roomId, user, text, 'CHAT', undefined, 1, msgId).catch(() => {});
     }
+  };
+
+  const sendChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chatText.trim()) return;
+    const current = chatText;
+    setChatText('');
+    dispatchVideoChatText(current);
   };
 
   const toggleFollow = async () => {
@@ -782,10 +766,23 @@ export const VideoRoomPage: React.FC = () => {
           ))}
           <div ref={chatEndRef} />
         </div>
+        {/* Quick 1-Tap Camera Chat Phrases */}
+        <div className="px-3 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar relative z-20">
+          {['👋 Salom!', '🔥 Ajoyib!', '😂😂', '🎮 O‘ynaymizmi?', '👏 Qoyil!'].map((ph) => (
+            <button
+              key={ph}
+              type="button"
+              onClick={() => dispatchVideoChatText(ph)}
+              className="px-2.5 py-0.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-[10.5px] font-bold text-white/90 shrink-0 active:scale-95 transition cursor-pointer"
+            >
+              {ph}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Bottom Dock */}
-      <footer className="px-3 py-2.5 bg-slate-950/75 backdrop-blur-2xl border-t border-white/15 flex items-center gap-1.5 z-20">
+      <footer className="px-3 py-2.5 bg-slate-950/85 backdrop-blur-2xl border-t border-white/15 flex items-center gap-1.5 z-30">
         <form onSubmit={sendChat} className="flex-1 flex items-center gap-1.5 bg-white/12 border border-white/20 rounded-full px-3 py-1.5">
           <input
             value={chatText}

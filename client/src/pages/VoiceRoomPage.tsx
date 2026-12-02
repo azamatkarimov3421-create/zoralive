@@ -38,6 +38,7 @@ import {
   fetchRoomMessagesFromSupabase,
   subscribeToRoomMessages,
   closeRoomInSupabase,
+  makeClientUuid,
 } from '../lib/supabaseSync';
 import { useAuth } from '../context/AuthContext';
 import { useWorld } from '../context/WorldContext';
@@ -268,19 +269,13 @@ export const VoiceRoomPage: React.FC = () => {
           const combined = [...prev];
           let changed = false;
           for (const m of mapped) {
-            const isDup = combined.some(
-              (x) =>
-                existingIds.has(m.id) ||
-                (x.userId === m.userId &&
-                  x.text === m.text &&
-                  Math.abs(Date.parse(x.createdAt || '') - Date.parse(m.createdAt || '')) < 4000)
-            );
-            if (!isDup) {
+            if (!existingIds.has(m.id)) {
+              existingIds.add(m.id);
               combined.push(m);
               changed = true;
             }
           }
-          return changed ? combined.slice(-55) : prev;
+          return changed ? combined.slice(-60) : prev;
         });
       });
     };
@@ -299,15 +294,7 @@ export const VoiceRoomPage: React.FC = () => {
         createdAt: r.created_at || new Date().toISOString(),
       };
       setMessages((prev) =>
-        prev.some(
-          (m) =>
-            m.id === incoming.id ||
-            (m.userId === incoming.userId &&
-              m.text === incoming.text &&
-              Math.abs(Date.parse(m.createdAt || '') - Date.parse(incoming.createdAt || '')) < 4000)
-        )
-          ? prev
-          : [...prev.slice(-55), incoming]
+        prev.some((m) => m.id === incoming.id) ? prev : [...prev.slice(-60), incoming]
       );
     });
 
@@ -367,15 +354,7 @@ export const VoiceRoomPage: React.FC = () => {
     const onTopGifters = (list: any[]) => setTopGifters(list || []);
     const onMsg = (msg: RoomChatMessage) =>
       setMessages((prev) =>
-        prev.some(
-          (m) =>
-            m.id === msg.id ||
-            (m.userId === msg.userId &&
-              m.text === msg.text &&
-              Math.abs(Date.parse(m.createdAt || '') - Date.parse(msg.createdAt || '')) < 4000)
-        )
-          ? prev
-          : [...prev.slice(-50), msg]
+        prev.some((m) => m.id === msg.id) ? prev : [...prev.slice(-60), msg]
       );
     const onTheme = ({ theme: nextT }: { theme: string }) => setTheme(nextT);
     const onNotice = ({ notice: n }: { notice: string }) => {
@@ -569,15 +548,13 @@ export const VoiceRoomPage: React.FC = () => {
     getSocket().emit('seat:mute', { roomId, muted: nextMuted });
   };
 
-  const sendChat = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = chatText.trim();
+  const dispatchVoiceChatText = (rawText: string) => {
+    const text = rawText.trim();
     if (!text || !roomId) return;
-    setChatText('');
+    const msgId = makeClientUuid();
 
-    // Optimistic instantaneous message with user's real name and status
     const optimisticMsg: RoomChatMessage = {
-      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: msgId,
       type: 'CHAT',
       userId: user?.id || 'guest',
       displayName: user?.displayName || user?.username || 'Mehmon',
@@ -588,12 +565,20 @@ export const VoiceRoomPage: React.FC = () => {
       text,
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev.slice(-50), optimisticMsg]);
+    setMessages((prev) => (prev.some((m) => m.id === msgId) ? prev : [...prev.slice(-60), optimisticMsg]));
 
-    getSocket().emit('room:chat', { roomId, text });
+    getSocket().emit('room:chat', { id: msgId, roomId, text });
     if (user) {
-      sendRoomMessageToSupabase(roomId, user, text).catch(() => {});
+      sendRoomMessageToSupabase(roomId, user, text, 'CHAT', undefined, 1, msgId).catch(() => {});
     }
+  };
+
+  const sendChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chatText.trim()) return;
+    const current = chatText;
+    setChatText('');
+    dispatchVoiceChatText(current);
   };
 
   const toggleFollow = async () => {
@@ -974,8 +959,26 @@ export const VoiceRoomPage: React.FC = () => {
         </div>
       )}
 
+      {/* Quick 1-Tap Voice Chat Phrases */}
+      <div className="px-3 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar relative z-20">
+        {['👋 Salom!', '🔥 Zo‘r!', '😂😂', '👏 Olqish!', '🎙️ Gapiring!'].map((ph) => (
+          <button
+            key={ph}
+            type="button"
+            onClick={() => dispatchVoiceChatText(ph)}
+            className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold shrink-0 border active:scale-95 transition cursor-pointer ${
+              isLight
+                ? 'bg-white/80 border-slate-200 text-slate-700'
+                : 'bg-black/35 border-white/15 text-white/90'
+            }`}
+          >
+            {ph}
+          </button>
+        ))}
+      </div>
+
       {/* Bottom Dock */}
-      <footer className={`px-2.5 py-2.5 relative z-20 flex items-center gap-1.5 ${isLight ? 'bg-white border-t border-slate-200/80' : 'glass-dark border-t border-white/10'}`}>
+      <footer className={`px-2.5 py-2.5 relative z-30 flex items-center gap-1.5 ${isLight ? 'bg-white border-t border-slate-200/80' : 'glass-dark border-t border-white/10'}`}>
         <form onSubmit={sendChat} className={`flex-1 flex items-center gap-1 rounded-full px-3 py-1.5 ${isLight ? 'bg-slate-100' : 'bg-white/10'}`}>
           <input
             value={chatText}

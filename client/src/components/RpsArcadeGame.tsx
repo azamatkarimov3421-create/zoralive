@@ -31,6 +31,7 @@ import {
   Crown,
   HeartHandshake,
   Maximize2,
+  Send,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import {
@@ -40,6 +41,7 @@ import {
   fetchRoomMessagesFromSupabase,
   sendRoomMessageToSupabase,
   subscribeToRoomMessages,
+  makeClientUuid,
 } from '../lib/supabaseSync';
 import { createResilientPeerConnection, IceCandidateQueue } from '../lib/rtcConfig';
 import { api, setStoredUser } from '../lib/api';
@@ -1510,6 +1512,10 @@ export const RpsArcadeGame: React.FC = () => {
           window.setTimeout(() => setActiveGiftAnim(null), 3800);
         }
       })
+      .on('broadcast', { event: 'arena:chat' }, ({ payload }) => {
+        if (!payload?.id || !payload?.sender || !payload?.text) return;
+        appendLocalChat(payload.sender as DuelPlayer, String(payload.text), payload.type || 'CHAT', String(payload.id));
+      })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
           await ch.track({ id: user.id, name: user.displayName, avatar: user.avatar });
@@ -1560,7 +1566,7 @@ export const RpsArcadeGame: React.FC = () => {
         const existing = new Set(prev.map((m) => m.id));
         const incoming = rows.map(mapRow).filter((m) => Boolean(m.text) && !existing.has(m.id));
         if (!incoming.length) return prev;
-        return [...prev, ...incoming].slice(-30);
+        return [...prev, ...incoming].slice(-50);
       });
     };
 
@@ -1568,7 +1574,8 @@ export const RpsArcadeGame: React.FC = () => {
     const poll = window.setInterval(loadChat, 1000);
     const unsub = subscribeToRoomMessages(GAME_CHAT_ROOM_ID, (row) => {
       const mapped = mapRow(row);
-      setMessages((prev) => (prev.some((m) => m.id === mapped.id) ? prev : [...prev, mapped].slice(-30)));
+      if (!mapped.text) return;
+      setMessages((prev) => (prev.some((m) => m.id === mapped.id) ? prev : [...prev, mapped].slice(-50)));
     });
 
     return () => {
@@ -1580,7 +1587,7 @@ export const RpsArcadeGame: React.FC = () => {
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+  }, [messages.length, stage]);
 
   useEffect(() => {
     if (chestCooldown <= 0) return;
@@ -1588,12 +1595,19 @@ export const RpsArcadeGame: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [chestCooldown]);
 
-  const appendLocalChat = (sender: DuelPlayer, text: string, type: GameChatMessage['type'] = 'CHAT') => {
-    setMessages((prev) =>
-      [
+  const appendLocalChat = (
+    sender: DuelPlayer,
+    text: string,
+    type: GameChatMessage['type'] = 'CHAT',
+    customId?: string
+  ) => {
+    const msgId = customId || makeClientUuid();
+    setMessages((prev) => {
+      if (prev.some((m) => m.id === msgId)) return prev;
+      return [
         ...prev,
         {
-          id: `loc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: msgId,
           userId: sender.id,
           name: sender.name,
           avatar: sender.avatar,
@@ -1603,8 +1617,8 @@ export const RpsArcadeGame: React.FC = () => {
           type,
           createdAt: new Date().toISOString(),
         },
-      ].slice(-30)
-    );
+      ].slice(-50);
+    });
   };
 
   const getInitialPhaseForMode = (mode: ArcadeGameId): DuelPhase =>
@@ -2532,6 +2546,10 @@ export const RpsArcadeGame: React.FC = () => {
         if (!payload?.round || payload.round <= roundRef.current) return;
         advanceToRound(payload.round);
       })
+      .on('broadcast', { event: 'duel:chat' }, ({ payload }) => {
+        if (!payload?.id || !payload?.sender || !payload?.text) return;
+        appendLocalChat(payload.sender as DuelPlayer, String(payload.text), payload.type || 'CHAT', String(payload.id));
+      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           if (side === 'P1') {
@@ -2578,13 +2596,46 @@ export const RpsArcadeGame: React.FC = () => {
     launchWithVsIntro(meAsPlayer, { ...nextOpp, isBot: true }, 'P1', undefined, undefined, true);
   };
 
-  const sendChatMessage = async (rawText: string) => {
+  const sendChatMessage = (rawText: string) => {
     const clean = rawText.trim();
-    if (!clean || !user) return;
-    appendLocalChat(meAsPlayer, clean, 'CHAT');
+    if (!clean) return;
+    const msgId = makeClientUuid();
+    appendLocalChat(meAsPlayer, clean, 'CHAT', msgId);
+
+    const chatPayload = {
+      id: msgId,
+      sender: meAsPlayer,
+      text: clean,
+      type: 'CHAT' as const,
+    };
+    duelChRef.current?.send({
+      type: 'broadcast',
+      event: 'duel:chat',
+      payload: chatPayload,
+    });
+    lobbyChRef.current?.send({
+      type: 'broadcast',
+      event: 'arena:chat',
+      payload: chatPayload,
+    });
+
     if (clean.includes('😂')) spawnFloatingFx('😂');
     else if (clean.includes('🔥')) spawnFloatingFx('🔥');
-    await sendRoomMessageToSupabase(GAME_CHAT_ROOM_ID, user, clean, 'CHAT').catch(() => {});
+    else if (clean.includes('❤️')) spawnFloatingFx('❤️');
+    else if (clean.includes('👏')) spawnFloatingFx('👏');
+
+    if (p2.isBot && Math.random() < 0.55) {
+      const botReplies = ['Zo‘r o‘yin! 🔥', 'Keling yana o‘ynaymiz 😄', 'Omad! ⚡', 'Haha kuchli! 😂', 'Tayyorman! ⚔️'];
+      const reply = botReplies[Math.floor(Math.random() * botReplies.length)];
+      const botPartner = p2;
+      window.setTimeout(() => {
+        appendLocalChat(botPartner, reply, 'CHAT');
+      }, 900);
+    }
+
+    if (user) {
+      sendRoomMessageToSupabase(GAME_CHAT_ROOM_ID, user, clean, 'CHAT', undefined, 1, msgId).catch(() => {});
+    }
   };
 
   const toggleMicrophone = async () => {
@@ -2740,22 +2791,22 @@ export const RpsArcadeGame: React.FC = () => {
         </div>
 
         {/* Split Dual HD Video Screens (YOU + PARTNER) */}
-        <div className="relative z-10 grid grid-cols-2 gap-2.5 my-3 flex-1 max-h-[52vh]">
+        <div className="relative z-10 grid grid-cols-2 gap-2.5 my-2 flex-1 max-h-[38vh]">
           <StreamVideoBox
             stream={localVideoStream}
             muted
             mirrored
             fallbackAvatar={meAsPlayer.avatar}
             label={`Siz (${meAsPlayer.name.split(' ')[0]})`}
-            className="rounded-[26px] border-2 border-rose-400/70 shadow-xl h-full min-h-[210px]"
+            className="rounded-[24px] border-2 border-rose-400/70 shadow-xl h-full min-h-[168px]"
           />
 
-          <div className="relative h-full min-h-[210px]">
+          <div className="relative h-full min-h-[168px]">
             <StreamVideoBox
               stream={remoteVideoStream}
               fallbackAvatar={p2.avatar}
               label={p2.name.split(' ')[0]}
-              className="rounded-[26px] border-2 border-sky-400/70 shadow-xl h-full"
+              className="rounded-[24px] border-2 border-sky-400/70 shadow-xl h-full"
             />
             <button
               type="button"
@@ -2768,6 +2819,69 @@ export const RpsArcadeGame: React.FC = () => {
               <RefreshCw className="w-3 h-3 text-amber-300" /> Boshqa
             </button>
           </div>
+        </div>
+
+        {/* LIVE CAMERA CHAT FEED + QUICK PHRASES + NON-STOP INPUT */}
+        <div className="relative z-30 mb-2 rounded-[24px] bg-black/45 backdrop-blur-xl border border-white/15 p-2.5 space-y-2">
+          <div className="max-h-24 overflow-y-auto no-scrollbar space-y-1.5 pr-1">
+            {messages.length === 0 ? (
+              <div className="text-[11px] font-bold text-white/60 px-1">
+                📹 Kamerada suhbat ochiq — bemalol yozing!
+              </div>
+            ) : (
+              messages.slice(-10).map((m) => (
+                <div key={m.id} className="flex items-start gap-2">
+                  <img
+                    src={m.avatar || '/assets/avatar-madina.jpg'}
+                    alt=""
+                    className="w-6 h-6 rounded-full object-cover object-top border border-white/35 shrink-0 mt-0.5"
+                  />
+                  <div className="min-w-0 text-xs leading-snug">
+                    <span className="font-black text-amber-300 mr-1.5">{m.name.split(' ')[0]}:</span>
+                    <span className="font-semibold text-white break-words">{m.text}</span>
+                  </div>
+                </div>
+              ))
+            )}
+            <div ref={chatEndRef} />
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {QUICK_PHRASES.map((ph) => (
+              <button
+                key={ph}
+                type="button"
+                onClick={() => sendChatMessage(ph)}
+                className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[10px] font-bold text-white/90 shrink-0 active:scale-95 transition cursor-pointer"
+              >
+                {ph}
+              </button>
+            ))}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!chatInput.trim()) return;
+              sendChatMessage(chatInput);
+              setChatInput('');
+            }}
+            className="flex items-center gap-1.5 bg-white/10 border border-white/20 rounded-full pl-3 pr-1.5 py-1"
+          >
+            <input
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder="Kamerada xabar yozing..."
+              className="flex-1 bg-transparent text-xs text-white placeholder:text-white/50 focus:outline-none min-w-0 select-text"
+            />
+            <button
+              type="submit"
+              className="w-7 h-7 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 text-white flex items-center justify-center shrink-0 active:scale-90 transition cursor-pointer"
+              aria-label="Yuborish"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </form>
         </div>
 
         {/* Camera / Mic Controls + Quick Partner Strip + Transition to Game! */}
@@ -3116,6 +3230,47 @@ export const RpsArcadeGame: React.FC = () => {
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* LIVE LOBBY CHAT BOX */}
+          <div className="rounded-[24px] bg-black/40 backdrop-blur-xl border border-white/15 p-3 space-y-2">
+            <div className="max-h-20 overflow-y-auto no-scrollbar space-y-1 pr-1">
+              {messages.length === 0 ? (
+                <div className="text-[11px] font-bold text-white/55">
+                  💬 Arena chati — o‘yinchilar bilan yozishing!
+                </div>
+              ) : (
+                messages.slice(-6).map((m) => (
+                  <div key={m.id} className="text-xs leading-snug">
+                    <span className="font-black text-amber-300 mr-1.5">{m.name.split(' ')[0]}:</span>
+                    <span className="font-semibold text-white/95 break-words">{m.text}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!chatInput.trim()) return;
+                sendChatMessage(chatInput);
+                setChatInput('');
+              }}
+              className="flex items-center gap-1.5 bg-white/10 border border-white/20 rounded-full pl-3 pr-1.5 py-1"
+            >
+              <input
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Arena chatga yozing..."
+                className="flex-1 bg-transparent text-xs text-white placeholder:text-white/50 focus:outline-none min-w-0 select-text"
+              />
+              <button
+                type="submit"
+                className="w-7 h-7 rounded-full bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 flex items-center justify-center shrink-0 active:scale-90 transition cursor-pointer"
+                aria-label="Yuborish"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
           </div>
         </div>
 
@@ -4120,7 +4275,7 @@ export const RpsArcadeGame: React.FC = () => {
         )}
 
         {/* BOTTOM DOCK WITH MIC + LIVE VIDEO CAM TOGGLE + CHAT + GIFT + PARTNER */}
-        <footer className="relative z-20 pt-0.5 pb-1 flex items-center gap-1.5">
+        <footer className="relative z-30 pt-0.5 pb-1 flex items-center gap-1.5">
           <button
             type="button"
             onClick={toggleMicrophone}
@@ -4147,23 +4302,31 @@ export const RpsArcadeGame: React.FC = () => {
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              if (!chatInput.trim()) return;
               sendChatMessage(chatInput);
               setChatInput('');
             }}
-            className="flex-1 flex items-center gap-1.5 bg-black/35 border border-white/15 rounded-full pl-3 pr-2 py-1.5 min-w-0"
+            className="flex-1 flex items-center gap-1.5 bg-black/45 border border-white/20 rounded-full pl-3 pr-1 py-1 min-w-0"
           >
             <input
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               placeholder="Gaplashing..."
-              className="flex-1 bg-transparent text-xs text-white placeholder:text-white/50 focus:outline-none min-w-0"
+              className="flex-1 bg-transparent text-xs text-white placeholder:text-white/55 focus:outline-none min-w-0 select-text"
             />
             <button
               type="button"
               onClick={() => setEmojiOpen((v) => !v)}
-              className="text-white/75 hover:text-amber-300 cursor-pointer shrink-0"
+              className="text-white/75 hover:text-amber-300 cursor-pointer shrink-0 p-0.5"
             >
               <Smile className="w-4 h-4" />
+            </button>
+            <button
+              type="submit"
+              className="w-7 h-7 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 text-white flex items-center justify-center shrink-0 active:scale-90 transition cursor-pointer shadow"
+              aria-label="Yuborish"
+            >
+              <Send className="w-3.5 h-3.5" />
             </button>
           </form>
 
@@ -4239,8 +4402,21 @@ export const RpsArcadeGame: React.FC = () => {
             payload: { gift: giftEv },
           });
           const gText = `${giftIcon} ×${quantity} ${giftName}`;
-          appendLocalChat(meAsPlayer, gText, 'GIFT');
-          await sendRoomMessageToSupabase(GAME_CHAT_ROOM_ID, user, gText, 'GIFT').catch(() => {});
+          const giftMsgId = makeClientUuid();
+          appendLocalChat(meAsPlayer, gText, 'GIFT', giftMsgId);
+          duelChRef.current?.send({
+            type: 'broadcast',
+            event: 'duel:chat',
+            payload: { id: giftMsgId, sender: meAsPlayer, text: gText, type: 'GIFT' },
+          });
+          lobbyChRef.current?.send({
+            type: 'broadcast',
+            event: 'arena:chat',
+            payload: { id: giftMsgId, sender: meAsPlayer, text: gText, type: 'GIFT' },
+          });
+          sendRoomMessageToSupabase(GAME_CHAT_ROOM_ID, user, gText, 'GIFT', giftName, quantity, giftMsgId).catch(
+            () => {}
+          );
         }}
       />
 

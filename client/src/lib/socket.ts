@@ -186,7 +186,25 @@ class SupabaseRealtimeSocket {
     if (!u) return this;
     const myPeerId = getMyPeerId();
 
-    // Fast path for high-frequency WebRTC / Video relay packets (zero artificial delay)
+    // Fast path for zero-latency chat & WebRTC / Video relay packets
+    if (event === 'room:chat') {
+      const msg = {
+        id: data.id || `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        type: 'CHAT',
+        userId: u.id,
+        displayName: u.displayName,
+        avatar: u.avatar,
+        wealthLevel: u.wealthLevel,
+        vipLevel: u.vipLevel,
+        bubble: u.activeBubble || '',
+        text: String(data.text || ''),
+        createdAt: new Date().toISOString(),
+      };
+      this.trigger('room:message', msg);
+      this.broadcastRoom('room:message', msg);
+      return this;
+    }
+
     if (
       event === 'rtc:offer' ||
       event === 'rtc:answer' ||
