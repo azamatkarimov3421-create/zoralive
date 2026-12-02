@@ -1251,6 +1251,17 @@ export const RpsArcadeGame: React.FC = () => {
 
   const currentMatchPrize = activeGameMeta.prize * stakeMult;
 
+  const originVoice = searchParams.get('fromVoice');
+  const originVideo = searchParams.get('fromVideo');
+  const originPeer = searchParams.get('fromPeer');
+  const originLabel = originVoice ? 'Ovozli xona' : originVideo ? 'Video efir' : originPeer ? 'Chat' : '';
+  const exitToOrigin = () => {
+    if (originVoice) navigate(`/voice/${originVoice}`);
+    else if (originVideo) navigate(`/video/${originVideo}`);
+    else if (originPeer) navigate(`/social?tab=chat&peer=${originPeer}`);
+    else navigate('/games');
+  };
+
   const meAsPlayer: DuelPlayer = {
     id: user?.id || 'guest',
     name: user?.displayName || 'O‘yinchi',
@@ -1724,10 +1735,17 @@ export const RpsArcadeGame: React.FC = () => {
   useEffect(() => {
     if (!user || bootHandledRef.current) return;
     const joinParam = searchParams.get('join');
+    const hostParam = searchParams.get('host');
     const autoParam = searchParams.get('auto');
     const partnerParam = searchParams.get('partner');
     const videoParam = searchParams.get('video');
 
+    if (hostParam) {
+      bootHandledRef.current = true;
+      if (videoParam === '1') startLocalCamera();
+      connectLiveTable(hostParam, 'P1');
+      return;
+    }
     if (joinParam) {
       bootHandledRef.current = true;
       if (videoParam === '1') startLocalCamera();
@@ -2770,7 +2788,7 @@ export const RpsArcadeGame: React.FC = () => {
         <div className="relative z-20 flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => navigate('/games')}
+            onClick={exitToOrigin}
             className="w-9 h-9 rounded-full bg-white/12 border border-white/20 flex items-center justify-center cursor-pointer active:scale-90 transition"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -2996,7 +3014,7 @@ export const RpsArcadeGame: React.FC = () => {
           <div className="flex items-center justify-between">
             <button
               type="button"
-              onClick={() => navigate('/games')}
+              onClick={exitToOrigin}
               className="w-9 h-9 rounded-full bg-white/12 border border-white/20 flex items-center justify-center active:scale-90 transition cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" />
@@ -3368,11 +3386,22 @@ export const RpsArcadeGame: React.FC = () => {
         <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
-            onClick={() => navigate('/games')}
+            onClick={exitToOrigin}
             className="p-1.5 rounded-full hover:bg-white/10 text-white active:scale-90 transition cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
+
+          {originLabel && (
+            <button
+              type="button"
+              onClick={exitToOrigin}
+              className="px-2 py-0.5 rounded-lg bg-emerald-500/25 border border-emerald-300/50 text-[10px] font-black text-emerald-200 shrink-0 cursor-pointer active:scale-95"
+              title="Suhbatga qaytish"
+            >
+              ↩ {originLabel}
+            </button>
+          )}
 
           {/* Series Head-to-Head Score Pill (e.g. 🏆 2 : 1) */}
           <span className="px-2 py-0.5 rounded-lg bg-black/45 border border-amber-300/40 text-[10px] font-black text-amber-300 shrink-0">

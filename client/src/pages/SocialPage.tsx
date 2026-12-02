@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Trophy, MessageCircle, Users, Send, ArrowLeft, Search, Heart, Image as ImageIcon, Flame } from 'lucide-react';
+import { Trophy, MessageCircle, Users, Send, ArrowLeft, Search, Heart, Image as ImageIcon, Flame, Gamepad2, Video } from 'lucide-react';
+import {
+  UnifiedRoomHubSheet,
+  ChatInviteBubbleCard,
+  parseUnifiedInvite,
+  encodeRoomInviteText,
+} from '../components/UnifiedRoomHub';
 import { api } from '../lib/api';
 import { fetchAllProfilesFromSupabase } from '../lib/supabaseSync';
 import { getSocket } from '../lib/socket';
@@ -58,6 +64,7 @@ export const SocialPage: React.FC = () => {
   const [activePeer, setActivePeer] = useState<User | null>(null);
   const [dmMessages, setDmMessages] = useState<any[]>([]);
   const [dmInput, setDmInput] = useState('');
+  const [dmHubOpen, setDmHubOpen] = useState(false);
   const dmEndRef = useRef<HTMLDivElement>(null);
 
   const loadRank = async () => {
@@ -192,6 +199,18 @@ export const SocialPage: React.FC = () => {
     setDmInput('');
   };
 
+  const sendDmRaw = (content: string) => {
+    if (!content.trim() || !activePeer) return;
+    getSocket().emit('dm:send', { receiverId: activePeer.id, content });
+  };
+
+  const startVideoCallWithPeer = () => {
+    if (!activePeer) return;
+    const roomId = `dm_${Date.now()}`;
+    sendDmRaw(encodeRoomInviteText('VIDEO', roomId, `${user?.displayName || 'Do‘st'} bilan video suhbat`));
+    navigate(`/video/${roomId}`);
+  };
+
   const toggleFollow = async (targetId: string) => {
     try {
       const res = await api<{ following: boolean }>(`/users/${targetId}/follow`, { method: 'POST' });
@@ -233,15 +252,42 @@ export const SocialPage: React.FC = () => {
             <ArrowLeft className="w-4 h-4" />
           </button>
           <Avatar src={activePeer.avatar} name={activePeer.displayName} size="sm" frame={activePeer.activeFrame} />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="text-sm font-extrabold text-slate-900 truncate">{activePeer.displayName}</div>
             <div className="text-[10px] text-emerald-600 font-semibold">Onlayn</div>
           </div>
+          <button
+            type="button"
+            onClick={startVideoCallWithPeer}
+            className="p-2 rounded-full bg-violet-600 text-white shadow active:scale-90 transition cursor-pointer"
+            title="Video suhbat"
+          >
+            <Video className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDmHubOpen(true)}
+            className="p-2 rounded-full bg-gradient-to-br from-amber-300 to-orange-500 text-slate-950 shadow active:scale-90 transition cursor-pointer"
+            title="Birga o‘ynash"
+          >
+            <Gamepad2 className="w-4 h-4" />
+          </button>
         </div>
 
         <div className="flex-1 p-3.5 overflow-y-auto space-y-2 bg-transparent">
           {dmMessages.map((m) => {
             const mine = m.sender_id === user?.id;
+            if (parseUnifiedInvite(m.content)) {
+              return (
+                <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                  <ChatInviteBubbleCard
+                    senderName={mine ? 'Siz' : activePeer.displayName}
+                    text={m.content}
+                    returnQuery={`fromPeer=${activePeer.id}`}
+                  />
+                </div>
+              );
+            }
             return (
               <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                 <div
@@ -273,6 +319,14 @@ export const SocialPage: React.FC = () => {
             <Send className="w-4 h-4" />
           </button>
         </form>
+
+        <UnifiedRoomHubSheet
+          open={dmHubOpen}
+          onClose={() => setDmHubOpen(false)}
+          currentContext="CHAT"
+          participants={[{ id: activePeer.id, name: activePeer.displayName, avatar: activePeer.avatar }]}
+          onPostInviteMessage={sendDmRaw}
+        />
       </div>
     );
   }

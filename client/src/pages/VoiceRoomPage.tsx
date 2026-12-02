@@ -24,7 +24,15 @@ import {
   Power,
   PackageOpen,
   Megaphone,
+  Gamepad2,
 } from 'lucide-react';
+import {
+  UnifiedRoomHubSheet,
+  InRoomMiniGameDock,
+  ChatInviteBubbleCard,
+  parseUnifiedInvite,
+} from '../components/UnifiedRoomHub';
+import { ArcadeGameId } from './GamesPage';
 import { api } from '../lib/api';
 import { getSocket, getMyPeerId } from '../lib/socket';
 import {
@@ -115,6 +123,8 @@ export const VoiceRoomPage: React.FC = () => {
   });
   const [closeRemainingSec, setCloseRemainingSec] = useState(0);
   const [noticeDraft, setNoticeDraft] = useState('');
+  const [hubOpen, setHubOpen] = useState(false);
+  const [miniGameId, setMiniGameId] = useState<ArcadeGameId | null>(null);
 
   const [micMuted, setMicMuted] = useState(false);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -873,6 +883,8 @@ export const VoiceRoomPage: React.FC = () => {
               <span className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-700 font-bold">
                 🎁 {m.text}
               </span>
+            ) : parseUnifiedInvite(m.text) ? (
+              <ChatInviteBubbleCard senderName={m.displayName} text={m.text} returnQuery={`fromVoice=${roomId}`} />
             ) : (
               <div
                 className={`px-3 py-1.5 rounded-2xl text-xs max-w-[88%] ${
@@ -959,6 +971,17 @@ export const VoiceRoomPage: React.FC = () => {
         </div>
       )}
 
+      {/* Embedded In-Room Mini Game (play together without leaving voice chat) */}
+      {miniGameId && roomId && (
+        <InRoomMiniGameDock
+          roomId={roomId}
+          roomMode="VOICE"
+          initialGameId={miniGameId}
+          onClose={() => setMiniGameId(null)}
+          onAnnounceChat={dispatchVoiceChatText}
+        />
+      )}
+
       {/* Quick 1-Tap Voice Chat Phrases */}
       <div className="px-3 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar relative z-20">
         {['👋 Salom!', '🔥 Zo‘r!', '😂😂', '👏 Olqish!', '🎙️ Gapiring!'].map((ph) => (
@@ -1033,10 +1056,32 @@ export const VoiceRoomPage: React.FC = () => {
           <Heart className="w-4 h-4 fill-current" />
         </button>
 
+        <button
+          type="button"
+          onClick={() => setHubOpen(true)}
+          className="p-2 rounded-full bg-gradient-to-br from-amber-300 to-orange-500 text-slate-950 shadow-md active:scale-90 transition cursor-pointer"
+          title="O‘yinlar va Markaz"
+        >
+          <Gamepad2 className="w-4 h-4" />
+        </button>
+
         <button onClick={() => setGiftDrawerOpen(true)} className="p-2.5 rounded-full btn-brand">
           <Gift className="w-4 h-4" />
         </button>
       </footer>
+
+      <UnifiedRoomHubSheet
+        open={hubOpen}
+        onClose={() => setHubOpen(false)}
+        currentContext="VOICE"
+        roomId={roomId}
+        roomTitle={roomMeta?.title}
+        participants={seats
+          .filter((s) => s.userId && s.userId !== user?.id)
+          .map((s) => ({ id: s.userId!, name: s.displayName || 'O‘yinchi', avatar: s.avatar || '' }))}
+        onStartInlineMiniGame={(gid) => setMiniGameId(gid)}
+        onPostInviteMessage={dispatchVoiceChatText}
+      />
 
       <GiftDrawer
         open={giftDrawerOpen}

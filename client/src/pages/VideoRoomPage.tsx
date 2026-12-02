@@ -28,6 +28,13 @@ import { RoomLockModal } from '../components/RoomLockModal';
 import { BG_THEMES, ThemeOrbDial } from '../components/ThemeOrbDial';
 import { PkVsCrest } from '../components/LuxuryBadges';
 import { sfx } from '../lib/sound';
+import {
+  UnifiedRoomHubSheet,
+  InRoomMiniGameDock,
+  ChatInviteBubbleCard,
+  parseUnifiedInvite,
+} from '../components/UnifiedRoomHub';
+import { ArcadeGameId } from './GamesPage';
 
 const MAX_DIRECT_WEBRTC_PEERS = 8;
 
@@ -66,6 +73,8 @@ export const VideoRoomPage: React.FC = () => {
   const [viewersList, setViewersList] = useState<HostCandidate[]>([]);
   const [activeGiftAnim, setActiveGiftAnim] = useState<GiftEvent | null>(null);
   const [entryRide, setEntryRide] = useState<EntryRideEvent | null>(null);
+  const [hubOpen, setHubOpen] = useState(false);
+  const [miniGameId, setMiniGameId] = useState<ArcadeGameId | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -751,6 +760,8 @@ export const VideoRoomPage: React.FC = () => {
                 <span className="inline-block px-2.5 py-1 rounded-xl bg-amber-400/20 backdrop-blur-md border border-amber-300/40 text-[11px] text-amber-200 font-bold">
                   🎁 {m.text}
                 </span>
+              ) : parseUnifiedInvite(m.text) ? (
+                <ChatInviteBubbleCard senderName={m.displayName} text={m.text} returnQuery={`fromVideo=${roomId}`} />
               ) : (
                 <div className={`inline-block px-3 py-1.5 rounded-2xl text-xs ${m.bubble || 'bg-black/45 backdrop-blur-md border border-white/15 text-white'}`}>
                   {m.vipLevel && m.vipLevel > 0 ? (
@@ -766,6 +777,15 @@ export const VideoRoomPage: React.FC = () => {
           ))}
           <div ref={chatEndRef} />
         </div>
+        {miniGameId && roomId && (
+          <InRoomMiniGameDock
+            roomId={roomId}
+            roomMode="VIDEO"
+            initialGameId={miniGameId}
+            onClose={() => setMiniGameId(null)}
+            onAnnounceChat={dispatchVideoChatText}
+          />
+        )}
         {/* Quick 1-Tap Camera Chat Phrases */}
         <div className="px-3 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar relative z-20">
           {['👋 Salom!', '🔥 Ajoyib!', '😂😂', '🎮 O‘ynaymizmi?', '👏 Qoyil!'].map((ph) => (
@@ -811,9 +831,9 @@ export const VideoRoomPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => navigate('/games/play/rps?video=1')}
+          onClick={() => setHubOpen(true)}
           className="p-2.5 rounded-full bg-amber-400 text-slate-950 shadow-md active:scale-90 transition cursor-pointer"
-          title="Video bilan o‘yinga o‘tish"
+          title="O‘yinlar va Markaz"
         >
           <Gamepad2 className="w-4 h-4" />
         </button>
@@ -832,6 +852,19 @@ export const VideoRoomPage: React.FC = () => {
           <Gift className="w-4 h-4" />
         </button>
       </footer>
+
+      <UnifiedRoomHubSheet
+        open={hubOpen}
+        onClose={() => setHubOpen(false)}
+        currentContext="VIDEO"
+        roomId={roomId}
+        roomTitle={roomMeta?.title}
+        participants={viewersList
+          .filter((v) => v.id !== user?.id)
+          .map((v) => ({ id: v.id, name: v.displayName || 'O‘yinchi', avatar: v.avatar || '' }))}
+        onStartInlineMiniGame={(gid) => setMiniGameId(gid)}
+        onPostInviteMessage={dispatchVideoChatText}
+      />
 
       <GiftDrawer
         open={giftDrawerOpen}
