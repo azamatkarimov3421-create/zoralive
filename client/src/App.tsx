@@ -40,7 +40,10 @@ const AppShell: React.FC = () => {
 
   const isAdminRoute = location.pathname.startsWith('/admin');
   const isAuthRoute = location.pathname === '/login' || location.pathname === '/auth';
-  const isRoomRoute = location.pathname.startsWith('/voice/') || location.pathname.startsWith('/video/');
+  const isRoomRoute =
+    location.pathname.startsWith('/voice/') ||
+    location.pathname.startsWith('/video/') ||
+    location.pathname.startsWith('/games');
 
   // Keep phone screen awake during live Voice / Video rooms
   useEffect(() => {
