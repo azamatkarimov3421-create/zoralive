@@ -509,5 +509,46 @@
   animation: clash-shockwave 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes cabinet-hit-shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-4px, 2px); }
+  40% { transform: translate(4px, -2px); }
+  60% { transform: translate(-3px, -1px); }
+  80% { transform: translate(3px, 2px); }
+}
+.animate-cabinet-shake {
+  animation: cabinet-hit-shake 0.36s ease-in-out;
+}
+
+@keyframes prop-fly-right {
+  0% { transform: translate(0px, 0px) scale(0.6) rotate(0deg); opacity: 1; }
+  50% { transform: translate(105px, -38px) scale(1.25) rotate(180deg); opacity: 1; }
+  85% { transform: translate(205px, 0px) scale(1.35) rotate(340deg); opacity: 1; }
+  100% { transform: translate(205px, 4px) scale(1.6) rotate(360deg); opacity: 0; }
+}
+.animate-prop-to-p2 {
+  animation: prop-fly-right 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes prop-fly-left {
+  0% { transform: translate(0px, 0px) scale(0.6) rotate(0deg); opacity: 1; }
+  50% { transform: translate(-105px, -38px) scale(1.25) rotate(-180deg); opacity: 1; }
+  85% { transform: translate(-205px, 0px) scale(1.35) rotate(-340deg); opacity: 1; }
+  100% { transform: translate(-205px, 4px) scale(1.6) rotate(-360deg); opacity: 0; }
+}
+.animate-prop-to-p1 {
+  animation: prop-fly-left 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes power-needle-sweep {
+  0% { left: 4%; }
+  50% { left: 92%; }
+  100% { left: 4%; }
+}
+.animate-power-needle {
+  animation: power-needle-sweep 1.05s ease-in-out infinite;
+}
+
+
 
 
