@@ -13,6 +13,9 @@ const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m
 const VoiceRoomPage = lazy(() => import('./pages/VoiceRoomPage').then((m) => ({ default: m.VoiceRoomPage })));
 const VideoRoomPage = lazy(() => import('./pages/VideoRoomPage').then((m) => ({ default: m.VideoRoomPage })));
 const GamesPage = lazy(() => import('./pages/GamesPage').then((m) => ({ default: m.GamesPage })));
+const RpsArcadeGame = lazy(() =>
+  import('./components/RpsArcadeGame').then((m) => ({ default: m.RpsArcadeGame }))
+);
 const ShopPage = lazy(() => import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })));
 const SocialPage = lazy(() => import('./pages/SocialPage').then((m) => ({ default: m.SocialPage })));
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
@@ -43,7 +46,7 @@ const AppShell: React.FC = () => {
   const isRoomRoute =
     location.pathname.startsWith('/voice/') ||
     location.pathname.startsWith('/video/') ||
-    location.pathname.startsWith('/games');
+    location.pathname.startsWith('/games/play');
 
   // Keep phone screen awake during live Voice / Video rooms
   useEffect(() => {
@@ -144,6 +147,7 @@ const AppShell: React.FC = () => {
               <Route path="/voice/:id" element={<VoiceRoomPage />} />
               <Route path="/video/:id" element={<VideoRoomPage />} />
               <Route path="/games" element={<GamesPage />} />
+              <Route path="/games/play/:gameId" element={<RpsArcadeGame />} />
               <Route path="/shop" element={<ShopPage />} />
               <Route path="/social" element={<SocialPage />} />
               <Route path="/profile" element={<ProfilePage />} />
