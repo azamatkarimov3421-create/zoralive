@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Users, Swords, Gift, Send, Video, VideoOff, Heart, Trophy, Lock, Unlock } from 'lucide-react';
+import { ArrowLeft, Users, Swords, Gift, Send, Video, VideoOff, Heart, Trophy, Lock, Unlock, Gamepad2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { getSocket, getMyPeerId } from '../lib/socket';
 import {
@@ -810,6 +810,15 @@ export const VideoRoomPage: React.FC = () => {
         >
           <Swords className="w-3.5 h-3.5" />
           <span>{pk?.active ? 'Stop' : 'PK'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/games/play/rps?video=1')}
+          className="p-2.5 rounded-full bg-amber-400 text-slate-950 shadow-md active:scale-90 transition cursor-pointer"
+          title="Video bilan o‘yinga o‘tish"
+        >
+          <Gamepad2 className="w-4 h-4" />
         </button>
 
         <button
