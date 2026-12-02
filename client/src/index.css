@@ -52,13 +52,13 @@
 }
 
 .glass-header {
-  background: rgba(255, 255, 255, 0.56);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border-bottom: 1.5px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    0 8px 28px -8px rgba(15, 23, 42, 0.09),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 10px 28px -8px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 .card-white {
@@ -390,4 +390,78 @@
 .animate-dice-spin {
   animation: dice-spin 0.55s ease-in-out infinite;
 }
+
+/* Realistic Stadium Penalty Physics */
+@keyframes ball-shot-left {
+  0% { transform: translate(0px, 0px) scale(1) rotate(0deg); }
+  55% { transform: translate(-54px, -74px) scale(0.62) rotate(-320deg); }
+  100% { transform: translate(-74px, -66px) scale(0.54) rotate(-520deg); }
+}
+.animate-ball-left {
+  animation: ball-shot-left 0.62s cubic-bezier(0.18, 0.89, 0.32, 1.12) forwards;
+}
+
+@keyframes ball-shot-center {
+  0% { transform: translate(0px, 0px) scale(1) rotate(0deg); }
+  55% { transform: translate(0px, -82px) scale(0.6) rotate(320deg); }
+  100% { transform: translate(0px, -70px) scale(0.54) rotate(520deg); }
+}
+.animate-ball-center {
+  animation: ball-shot-center 0.62s cubic-bezier(0.18, 0.89, 0.32, 1.12) forwards;
+}
+
+@keyframes ball-shot-right {
+  0% { transform: translate(0px, 0px) scale(1) rotate(0deg); }
+  55% { transform: translate(54px, -74px) scale(0.62) rotate(320deg); }
+  100% { transform: translate(74px, -66px) scale(0.54) rotate(520deg); }
+}
+.animate-ball-right {
+  animation: ball-shot-right 0.62s cubic-bezier(0.18, 0.89, 0.32, 1.12) forwards;
+}
+
+@keyframes ball-saved-rebound {
+  0% { transform: translate(0px, 0px) scale(1) rotate(0deg); }
+  45% { transform: translate(var(--shot-x, 0px), -70px) scale(0.58) rotate(260deg); }
+  100% { transform: translate(calc(var(--shot-x, 0px) * 1.45), -18px) scale(0.72) rotate(540deg); }
+}
+.animate-ball-saved {
+  animation: ball-saved-rebound 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes keeper-leap-left {
+  0% { transform: translate(0px, 0px) rotate(0deg); }
+  65% { transform: translate(-64px, -12px) rotate(-32deg); }
+  100% { transform: translate(-58px, -4px) rotate(-24deg); }
+}
+.animate-keeper-left {
+  animation: keeper-leap-left 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes keeper-leap-center {
+  0% { transform: translate(0px, 0px) scale(1); }
+  55% { transform: translate(0px, -18px) scale(1.08); }
+  100% { transform: translate(0px, -8px) scale(1.04); }
+}
+.animate-keeper-center {
+  animation: keeper-leap-center 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes keeper-leap-right {
+  0% { transform: translate(0px, 0px) rotate(0deg); }
+  65% { transform: translate(64px, -12px) rotate(32deg); }
+  100% { transform: translate(58px, -4px) rotate(24deg); }
+}
+.animate-keeper-right {
+  animation: keeper-leap-right 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes card-deal-flip {
+  0% { transform: perspective(600px) rotateY(90deg) scale(0.84); opacity: 0.4; }
+  60% { transform: perspective(600px) rotateY(-8deg) scale(1.05); opacity: 1; }
+  100% { transform: perspective(600px) rotateY(0deg) scale(1); opacity: 1; }
+}
+.animate-card-flip {
+  animation: card-deal-flip 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 

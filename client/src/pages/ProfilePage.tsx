@@ -78,6 +78,7 @@ const STUDIO_AVATARS = [
   '/assets/avatar-laylo.jpg',
   '/assets/avatar-sardor.jpg',
   '/assets/avatar-abrorbek.jpg',
+  '/assets/avatar-azizbek.jpg',
 ];
 
 const COVER_PRESETS = [
@@ -88,12 +89,91 @@ const COVER_PRESETS = [
 ];
 
 const COUNTRY_OPTIONS = [
-  { code: 'UZ', flag: '🇺🇿', label: 'O‘zbekiston' },
-  { code: 'KZ', flag: '🇰🇿', label: 'Qozog‘iston' },
-  { code: 'RU', flag: '🇷🇺', label: 'Rossiya' },
-  { code: 'TR', flag: '🇹🇷', label: 'Turkiya' },
-  { code: 'US', flag: '🇺🇸', label: 'AQSh' },
+  { code: 'UZ', label: 'O‘zbekiston' },
+  { code: 'KZ', label: 'Qozog‘iston' },
+  { code: 'RU', label: 'Rossiya' },
+  { code: 'TR', label: 'Turkiya' },
+  { code: 'AE', label: 'Dubay' },
+  { code: 'KR', label: 'Koreya' },
+  { code: 'US', label: 'AQSh' },
 ];
+
+const CountryFlagIcon: React.FC<{ code?: string; className?: string }> = ({
+  code = 'UZ',
+  className = 'w-5 h-3.5',
+}) => {
+  const c = code.toUpperCase();
+  if (c === 'KZ') {
+    return (
+      <svg viewBox="0 0 24 16" className={`${className} rounded-[3px] shadow-xs shrink-0`}>
+        <rect width="24" height="16" fill="#00AFCA" />
+        <circle cx="12" cy="8" r="3.4" fill="#FEC50C" />
+        <rect x="1.5" y="1.5" width="2" height="13" rx="1" fill="#FEC50C" opacity="0.85" />
+      </svg>
+    );
+  }
+  if (c === 'RU') {
+    return (
+      <svg viewBox="0 0 24 16" className={`${className} rounded-[3px] shadow-xs shrink-0`}>
+        <rect width="24" height="5.4" fill="#ffffff" />
+        <rect y="5.3" width="24" height="5.4" fill="#0039A6" />
+        <rect y="10.6" width="24" height="5.4" fill="#D52B1E" />
+      </svg>
+    );
+  }
+  if (c === 'TR') {
+    return (
+      <svg viewBox="0 0 24 16" className={`${className} rounded-[3px] shadow-xs shrink-0`}>
+        <rect width="24" height="16" fill="#E30A17" />
+        <circle cx="9.5" cy="8" r="4.2" fill="#ffffff" />
+        <circle cx="10.7" cy="8" r="3.3" fill="#E30A17" />
+        <polygon points="14.2,8 16.8,6.9 15.8,9.4 15.8,6.6 16.8,9.1" fill="#ffffff" />
+      </svg>
+    );
+  }
+  if (c === 'AE') {
+    return (
+      <svg viewBox="0 0 24 16" className={`${className} rounded-[3px] shadow-xs shrink-0`}>
+        <rect width="24" height="5.4" fill="#00732F" />
+        <rect y="5.3" width="24" height="5.4" fill="#ffffff" />
+        <rect y="10.6" width="24" height="5.4" fill="#111827" />
+        <rect width="6.5" height="16" fill="#FF0000" />
+      </svg>
+    );
+  }
+  if (c === 'KR') {
+    return (
+      <svg viewBox="0 0 24 16" className={`${className} rounded-[3px] shadow-xs shrink-0`}>
+        <rect width="24" height="16" fill="#ffffff" />
+        <circle cx="12" cy="8" r="4" fill="#CD2E3A" />
+        <path d="M 8 8 A 4 4 0 0 0 16 8 A 2 2 0 0 0 12 8 A 2 2 0 0 1 8 8 Z" fill="#0047A0" />
+      </svg>
+    );
+  }
+  if (c === 'US') {
+    return (
+      <svg viewBox="0 0 24 16" className={`${className} rounded-[3px] shadow-xs shrink-0`}>
+        <rect width="24" height="16" fill="#B22234" />
+        <rect y="2.3" width="24" height="2" fill="#ffffff" />
+        <rect y="6.6" width="24" height="2" fill="#ffffff" />
+        <rect y="11" width="24" height="2" fill="#ffffff" />
+        <rect width="10.5" height="8.6" fill="#3C3B6E" />
+      </svg>
+    );
+  }
+  // Default: Uzbekistan (UZ)
+  return (
+    <svg viewBox="0 0 24 16" className={`${className} rounded-[3px] shadow-xs shrink-0`}>
+      <rect width="24" height="5.2" fill="#0099B5" />
+      <rect y="5.1" width="24" height="0.7" fill="#CE1126" />
+      <rect y="5.8" width="24" height="4.4" fill="#ffffff" />
+      <rect y="10.2" width="24" height="0.7" fill="#CE1126" />
+      <rect y="10.9" width="24" height="5.1" fill="#1EB53A" />
+      <circle cx="4.6" cy="2.6" r="1.5" fill="#ffffff" />
+      <circle cx="5.2" cy="2.6" r="1.3" fill="#0099B5" />
+    </svg>
+  );
+};
 
 export const ProfilePage: React.FC = () => {
   const { user, refreshUser, lang, setLang, logout, toast } = useAuth();
@@ -279,7 +359,7 @@ export const ProfilePage: React.FC = () => {
 
   const hasDragon = Boolean(user?.activeRide && user.activeRide.includes('dragon') && user.activeRide !== 'none');
   const dragonTheme = getDragonTheme(dragonThemeId);
-  const countryFlag = COUNTRY_OPTIONS.find((c) => c.code === (user.country || 'UZ'))?.flag || '🇺🇿';
+  const countryCode = (user.country || 'UZ').toUpperCase();
   const sentGiftsCoins = (walletData?.ledger || [])
     .filter((tx: any) => Number(tx.amount) < 0)
     .reduce((acc: number, tx: any) => acc + Math.abs(Number(tx.amount) || 0), 0);
@@ -555,7 +635,7 @@ export const ProfilePage: React.FC = () => {
                   <span>{user.uid}</span>
                   <Copy className="w-3 h-3 text-white/85" />
                 </button>
-                <span className="text-base leading-none">{countryFlag}</span>
+                <CountryFlagIcon code={countryCode} className="w-5 h-3.5" />
               </div>
 
               {user.bio && (
@@ -667,9 +747,7 @@ export const ProfilePage: React.FC = () => {
                   <span>{user.uid}</span>
                   <Copy className="w-3 h-3 text-white/85" />
                 </button>
-                <span className="text-base leading-none" title={user.country || 'UZ'}>
-                  {countryFlag}
-                </span>
+                <CountryFlagIcon code={countryCode} className="w-5 h-3.5" />
                 {agencyData?.myAgency && (
                   <span className="px-2.5 py-0.5 rounded-full bg-purple-600/70 border border-purple-300/50 text-[10px] font-black text-white">
                     Agency: {agencyData.myAgency.code}
@@ -1345,62 +1423,31 @@ export const ProfilePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Edit Profile Modal (Avatar, Cover, Name, Bio, Gender, Country) */}
+      {/* Luxury Visual Edit Profile Modal */}
       {editOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-md p-0 sm:p-4"
           onClick={() => setEditOpen(false)}
         >
           <form
             onSubmit={saveProfile}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#131945] border-2 border-white/25 text-white rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 shadow-2xl"
+            className="w-full max-w-[400px] max-h-[92vh] overflow-y-auto no-scrollbar bg-gradient-to-b from-[#161c3d] via-[#121633] to-[#0c0f24] border border-white/20 text-white rounded-t-[32px] sm:rounded-[32px] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.75)]"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-extrabold text-white">Profilni tahrirlash</span>
-              <button type="button" onClick={() => setEditOpen(false)} className="p-1.5 rounded-full bg-white/15 text-white cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            {/* 1. LIVE FULL-BLEED COVER BANNER HERO */}
+            <div className="relative h-32 w-full overflow-hidden">
+              <img
+                src={editCover || '/assets/stage-galaxy.jpg'}
+                alt=""
+                className="w-full h-full object-cover transition-all duration-300"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/15 to-[#161c3d]" />
 
-            <div className="flex flex-col items-center gap-2">
-              <div className="relative">
-                <Avatar src={editAvatar} name={editName} size="xl" />
-                <label className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center cursor-pointer shadow">
-                  <Camera className="w-3.5 h-3.5" />
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (f) setEditAvatar(await resizeAvatar(f));
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="flex gap-1.5">
-                {STUDIO_AVATARS.map((av) => (
-                  <button
-                    key={av}
-                    type="button"
-                    onClick={() => setEditAvatar(av)}
-                    className={`w-9 h-9 rounded-full overflow-hidden border-2 cursor-pointer ${
-                      editAvatar === av ? 'border-[#ff3366]' : 'border-transparent'
-                    }`}
-                  >
-                    <img src={av} alt="" className="w-full h-full object-cover object-top" />
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Cover Banner Selector */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-bold text-white/80">
-                <span>Muqova foni (Banner):</span>
-                <label className="text-amber-300 cursor-pointer underline">
-                  Yuklash
+              {/* Top Floating Upload Banner + Close Controls */}
+              <div className="absolute top-3 inset-x-3.5 flex items-center justify-between z-20">
+                <label className="px-3 py-1.5 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/25 text-[11px] font-extrabold text-white flex items-center gap-1.5 cursor-pointer active:scale-95 transition">
+                  <ImageIcon className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Muqova</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1411,77 +1458,183 @@ export const ProfilePage: React.FC = () => {
                     }}
                   />
                 </label>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {COVER_PRESETS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setEditCover(c.img)}
-                    className={`relative h-10 rounded-xl overflow-hidden border-2 text-[10px] font-black cursor-pointer ${
-                      editCover === c.img ? 'border-amber-300' : 'border-white/20'
-                    }`}
-                  >
-                    <img src={c.img} alt={c.label} className="w-full h-full object-cover" />
-                    <span className="absolute inset-0 bg-black/40 flex items-center justify-center">{c.label}</span>
-                  </button>
-                ))}
+
+                <button
+                  type="button"
+                  onClick={() => setEditOpen(false)}
+                  className="w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/25 text-white flex items-center justify-center cursor-pointer active:scale-90 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
-            <input
-              required
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              placeholder="Ism"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/20 text-sm text-white placeholder:text-white/50 focus:outline-none"
-            />
-            <input
-              value={editBio}
-              onChange={(e) => setEditBio(e.target.value)}
-              placeholder="Bio"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/20 text-sm text-white placeholder:text-white/50 focus:outline-none"
-            />
+            {/* 2. OVERLAPPING GLOWING AVATAR + STUDIO PORTRAIT STRIP */}
+            <div className="px-5 pb-5 -mt-12 relative z-20 space-y-4">
+              <div className="flex flex-col items-center">
+                <div className="relative p-1 rounded-full bg-gradient-to-tr from-[#ff3366] via-amber-300 to-sky-400 shadow-[0_8px_28px_rgba(255,51,102,0.4)]">
+                  <div className="rounded-full bg-[#121633] p-0.5">
+                    <Avatar src={editAvatar} name={editName} size="xl" hideVipBadge />
+                  </div>
+                  <label className="absolute -bottom-0.5 -right-0.5 z-30 w-8 h-8 rounded-full bg-gradient-to-br from-amber-300 to-orange-500 text-slate-950 border-2 border-[#121633] flex items-center justify-center cursor-pointer shadow-lg active:scale-90 transition">
+                    <Camera className="w-4 h-4" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (f) setEditAvatar(await resizeAvatar(f));
+                      }}
+                    />
+                  </label>
+                </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex gap-1 bg-white/10 p-1 rounded-xl border border-white/15">
+                {/* Curated Studio Portraits Row */}
+                <div className="flex items-center justify-center gap-2 mt-3">
+                  {STUDIO_AVATARS.map((av) => {
+                    const active = editAvatar === av;
+                    return (
+                      <button
+                        key={av}
+                        type="button"
+                        onClick={() => setEditAvatar(av)}
+                        className={`relative w-10 h-10 rounded-full overflow-hidden border-2 transition cursor-pointer active:scale-90 ${
+                          active
+                            ? 'border-amber-300 scale-105 shadow-[0_0_14px_rgba(251,191,36,0.6)]'
+                            : 'border-white/20 opacity-80 hover:opacity-100'
+                        }`}
+                      >
+                        <img src={av} alt="" className="w-full h-full object-cover object-top" />
+                        {active && (
+                          <span className="absolute inset-0 bg-amber-400/20 flex items-center justify-center text-[10px] font-black text-white drop-shadow">
+                            ✓
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. VISUAL COVER SCENES STRIP */}
+              <div className="grid grid-cols-4 gap-2">
+                {COVER_PRESETS.map((c) => {
+                  const active = editCover === c.img;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setEditCover(c.img)}
+                      className={`group relative h-12 rounded-2xl overflow-hidden border-2 transition cursor-pointer active:scale-95 ${
+                        active
+                          ? 'border-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.45)]'
+                          : 'border-white/15 opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={c.img} alt={c.label} className="w-full h-full object-cover group-hover:scale-105 transition" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent flex items-end justify-center pb-1">
+                        <span className="text-[10px] font-extrabold text-white tracking-wide">{c.label}</span>
+                      </div>
+                      {active && (
+                        <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black flex items-center justify-center">
+                          ✓
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 4. SLEEK ICON-ADORNED INPUTS */}
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white/8 border border-white/15 focus-within:border-amber-300/75 focus-within:bg-white/12 transition">
+                  <Pencil className="w-4 h-4 text-amber-300 shrink-0" />
+                  <input
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="Ismingiz"
+                    className="w-full bg-transparent text-sm font-bold text-white placeholder:text-white/45 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white/8 border border-white/15 focus-within:border-amber-300/75 focus-within:bg-white/12 transition">
+                  <Sparkles className="w-4 h-4 text-pink-400 shrink-0" />
+                  <input
+                    value={editBio}
+                    onChange={(e) => setEditBio(e.target.value)}
+                    placeholder="Qisqa status..."
+                    className="w-full bg-transparent text-sm font-medium text-white placeholder:text-white/45 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* 5. VISUAL GENDER CARDS */}
+              <div className="grid grid-cols-2 gap-2">
                 {[
-                  { id: 'male', label: '♂ Erkak' },
-                  { id: 'female', label: '♀ Ayol' },
-                ].map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => setEditGender(g.id)}
-                    className={`flex-1 py-1.5 rounded-lg text-[11px] font-black cursor-pointer transition ${
-                      editGender === g.id
-                        ? g.id === 'female'
-                          ? 'bg-pink-500 text-white shadow-sm'
-                          : 'bg-sky-500 text-white shadow-sm'
-                        : 'text-white/70 hover:text-white'
-                    }`}
-                  >
-                    {g.label}
-                  </button>
-                ))}
+                  {
+                    id: 'male',
+                    symbol: '♂',
+                    label: 'Erkak',
+                    activeCls: 'bg-gradient-to-r from-sky-500 to-blue-600 border-sky-300 shadow-[0_6px_16px_rgba(14,165,233,0.35)]',
+                  },
+                  {
+                    id: 'female',
+                    symbol: '♀',
+                    label: 'Ayol',
+                    activeCls: 'bg-gradient-to-r from-pink-500 to-rose-500 border-pink-300 shadow-[0_6px_16px_rgba(244,63,94,0.35)]',
+                  },
+                ].map((g) => {
+                  const active = editGender === g.id;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setEditGender(g.id)}
+                      className={`py-2.5 rounded-2xl border text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 ${
+                        active
+                          ? `${g.activeCls} text-white`
+                          : 'bg-white/6 border-white/15 text-white/70 hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="text-sm leading-none">{g.symbol}</span>
+                      <span>{g.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <select
-                value={editCountry}
-                onChange={(e) => setEditCountry(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/20 text-xs font-bold text-white"
-              >
-                {COUNTRY_OPTIONS.map((c) => (
-                  <option key={c.code} value={c.code} className="bg-slate-900 text-white">
-                    {c.flag} {c.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+              {/* 6. VISUAL VECTOR-FLAG COUNTRY CHIPS (Zero broken Windows text flags!) */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                {COUNTRY_OPTIONS.map((c) => {
+                  const active = editCountry === c.code;
+                  return (
+                    <button
+                      key={c.code}
+                      type="button"
+                      onClick={() => setEditCountry(c.code)}
+                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 transition cursor-pointer active:scale-95 ${
+                        active
+                          ? 'bg-amber-400/20 border-amber-300 text-amber-200 shadow-xs'
+                          : 'bg-white/6 border-white/12 text-white/75 hover:bg-white/12'
+                      }`}
+                    >
+                      <CountryFlagIcon code={c.code} className="w-4.5 h-3" />
+                      <span>{c.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-            <button type="submit" className="w-full py-3 rounded-full btn-brand font-extrabold text-sm cursor-pointer">
-              Saqlash
-            </button>
+              {/* 7. SAVE CTA */}
+              <button
+                type="submit"
+                className="w-full py-3.5 rounded-2xl btn-brand font-black text-sm shadow-[0_10px_24px_rgba(255,51,102,0.4)] active:scale-[0.98] transition cursor-pointer"
+              >
+                Saqlash
+              </button>
+            </div>
           </form>
         </div>
       )}

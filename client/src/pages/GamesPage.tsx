@@ -2,12 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Gamepad2,
-  Flame,
   Zap,
-  Users,
-  Sparkles,
   Trophy,
-  ChevronRight,
   KeyRound,
   Play,
   Coins,
@@ -22,61 +18,105 @@ export type ArcadeGameId = 'rps' | 'dice' | 'penalty' | 'cards';
 export interface GameCatalogItem {
   id: ArcadeGameId;
   title: string;
-  subtitle: string;
-  badge: string;
   prize: number;
-  gradient: string;
+  coverImg: string;
+  accentRing: string;
   glow: string;
-  emojiCluster: [string, string, string];
-  playersTag: string;
 }
 
 export const ARCADE_GAMES_CATALOG: GameCatalogItem[] = [
   {
     id: 'rps',
     title: 'Tosh · Qaychi · Qog‘oz',
-    subtitle: '3D Barmoqli Arkada • 3 ❤️ Jonli Duel',
-    badge: 'TOP XIT',
     prize: 300,
-    gradient: 'from-[#f43f5e] via-[#e11d48] to-[#881337]',
-    glow: 'shadow-[0_14px_30px_rgba(225,29,72,0.32)]',
-    emojiCluster: ['✊', '✌️', '🖐️'],
-    playersTag: '1v1 Jonli',
+    coverImg: '/assets/game-cover-rps.jpg',
+    accentRing: 'border-rose-400/60',
+    glow: 'shadow-[0_14px_32px_rgba(225,29,72,0.28)]',
+  },
+  {
+    id: 'penalty',
+    title: 'Super Penalti',
+    prize: 400,
+    coverImg: '/assets/game-cover-penalty.jpg',
+    accentRing: 'border-emerald-400/60',
+    glow: 'shadow-[0_14px_32px_rgba(16,185,129,0.28)]',
   },
   {
     id: 'dice',
     title: 'Oltin Zar PK',
-    subtitle: 'Qo‘sh 3D zar tashlash • Dubl = 2× zarba',
-    badge: 'OMADLI',
     prize: 350,
-    gradient: 'from-[#f59e0b] via-[#d97706] to-[#78350f]',
-    glow: 'shadow-[0_14px_30px_rgba(217,119,6,0.3)]',
-    emojiCluster: ['🎲', '⚡', '🎲'],
-    playersTag: '1v1 Zar',
-  },
-  {
-    id: 'penalty',
-    title: 'Super Penalti 1v1',
-    subtitle: 'Chap · O‘rta · O‘ng burchakka zarba',
-    badge: 'SPORT PK',
-    prize: 400,
-    gradient: 'from-[#10b981] via-[#059669] to-[#064e3b]',
-    glow: 'shadow-[0_14px_30px_rgba(16,185,129,0.28)]',
-    emojiCluster: ['⚽', '🥅', '🧤'],
-    playersTag: '1v1 Gol',
+    coverImg: '/assets/game-cover-dice.jpg',
+    accentRing: 'border-amber-400/60',
+    glow: 'shadow-[0_14px_32px_rgba(217,119,6,0.28)]',
   },
   {
     id: 'cards',
-    title: 'Shohona Karta Duel',
-    subtitle: 'Tuz · Qirol · Dama sirli tanlov jangi',
-    badge: 'VIP DUEL',
+    title: 'Shohona Karta',
     prize: 300,
-    gradient: 'from-[#6366f1] via-[#4f46e5] to-[#312e81]',
-    glow: 'shadow-[0_14px_30px_rgba(99,102,241,0.3)]',
-    emojiCluster: ['🃏', '👑', '♠️'],
-    playersTag: '1v1 Karta',
+    coverImg: '/assets/stage-palace.jpg',
+    accentRing: 'border-indigo-400/60',
+    glow: 'shadow-[0_14px_32px_rgba(99,102,241,0.28)]',
   },
 ];
+
+/**
+ * Custom 3D Fanned Royal Cards Artwork Overlay for 'cards' cover
+ */
+export const RoyalCardsCoverArt: React.FC = () => (
+  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+    <div className="absolute inset-0 bg-gradient-to-br from-indigo-950/55 via-purple-900/45 to-slate-950/80" />
+    <svg viewBox="0 0 220 180" className="relative z-10 w-40 h-32 drop-shadow-[0_12px_20px_rgba(0,0,0,0.65)]">
+      <defs>
+        <linearGradient id="goldRimCard" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fef3c7" />
+          <stop offset="50%" stopColor="#fffbeb" />
+          <stop offset="100%" stopColor="#fde68a" />
+        </linearGradient>
+      </defs>
+      {/* Ambient Sparkles */}
+      <circle cx="38" cy="40" r="3" fill="#fde047" opacity="0.85" />
+      <circle cx="184" cy="36" r="2.5" fill="#c084fc" opacity="0.9" />
+      <circle cx="176" cy="126" r="3" fill="#fde047" opacity="0.75" />
+
+      {/* Left Card: Queen Diamond */}
+      <g transform="translate(56 36) rotate(-20 34 48)">
+        <rect width="68" height="96" rx="10" fill="url(#goldRimCard)" stroke="#f59e0b" strokeWidth="2.5" />
+        <rect x="5" y="5" width="58" height="86" rx="7" fill="none" stroke="#d97706" strokeWidth="1" strokeDasharray="3 2" />
+        <polygon points="34,26 48,48 34,70 20,48" fill="#e11d48" />
+        <polygon points="34,32 42,48 34,64 26,48" fill="#fda4af" opacity="0.6" />
+      </g>
+
+      {/* Right Card: King Heart */}
+      <g transform="translate(96 36) rotate(20 34 48)">
+        <rect width="68" height="96" rx="10" fill="url(#goldRimCard)" stroke="#f59e0b" strokeWidth="2.5" />
+        <rect x="5" y="5" width="58" height="86" rx="7" fill="none" stroke="#d97706" strokeWidth="1" strokeDasharray="3 2" />
+        <path
+          d="M34 68 C34 68 16 54 16 40 C16 32 23 27 29 31 C32 33 34 36 34 36 C34 36 36 33 39 31 C45 27 52 32 52 40 C52 54 34 68 34 68 Z"
+          fill="#dc2626"
+        />
+      </g>
+
+      {/* Center Front Card: Royal Ace Crown Spade */}
+      <g transform="translate(76 24)">
+        <rect width="68" height="98" rx="11" fill="#ffffff" stroke="#fbbf24" strokeWidth="3" />
+        <rect x="5" y="5" width="58" height="88" rx="8" fill="none" stroke="#f59e0b" strokeWidth="1.2" />
+        {/* Golden Crown */}
+        <polygon
+          points="20,40 24,26 34,34 44,26 48,40"
+          fill="#f59e0b"
+          stroke="#b45309"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        {/* Royal Spade */}
+        <path
+          d="M34 43 C34 43 17 57 17 67 C17 73 22 77 28 75 C30 74 32 72 32 72 L29 82 L39 82 L36 72 C36 72 38 74 40 75 C46 77 51 73 51 67 C51 57 34 43 34 43 Z"
+          fill="#1e1b4b"
+        />
+      </g>
+    </svg>
+  </div>
+);
 
 interface OpenLobbyTable {
   code: string;
@@ -85,30 +125,26 @@ interface OpenLobbyTable {
     id: string;
     name: string;
     avatar: string;
-    vipLevel?: number;
   };
-  updatedAt: number;
 }
 
 interface QuickPartner {
   id: string;
   name: string;
   avatar: string;
-  vipLevel: number;
-  wealthLevel: number;
 }
 
 const FALLBACK_PARTNERS: QuickPartner[] = [
-  { id: 'bot_mourad', name: 'MOURAD ⚡', avatar: '/assets/avatar-jasur.jpg', vipLevel: 9, wealthLevel: 12 },
-  { id: 'bot_zooey', name: 'ZOOEY 🦋', avatar: '/assets/avatar-madina.jpg', vipLevel: 8, wealthLevel: 15 },
-  { id: 'bot_sardor', name: 'Sardor King', avatar: '/assets/avatar-sardor.jpg', vipLevel: 6, wealthLevel: 9 },
-  { id: 'bot_malika', name: 'Malika Star', avatar: '/assets/avatar-nilufar.jpg', vipLevel: 5, wealthLevel: 7 },
+  { id: 'bot_mourad', name: 'Mourad', avatar: '/assets/avatar-jasur.jpg' },
+  { id: 'bot_zooey', name: 'Zooey', avatar: '/assets/avatar-madina.jpg' },
+  { id: 'bot_sardor', name: 'Sardor', avatar: '/assets/avatar-sardor.jpg' },
+  { id: 'bot_laylo', name: 'Laylo', avatar: '/assets/avatar-laylo.jpg' },
+  { id: 'bot_aziz', name: 'Azizbek', avatar: '/assets/avatar-azizbek.jpg' },
 ];
 
 export const GamesPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, toast } = useAuth();
-  const [selectedCategory, setSelectedCategory] = useState<'ALL' | 'DUEL' | 'LUCKY'>('ALL');
   const [joinCode, setJoinCode] = useState('');
   const [openTables, setOpenTables] = useState<OpenLobbyTable[]>([]);
   const [onlineCount, setOnlineCount] = useState<number>(18);
@@ -122,12 +158,10 @@ export const GamesPage: React.FC = () => {
         const mapped = rows
           .filter((r) => r.id !== user?.id)
           .slice(0, 10)
-          .map((r) => ({
+          .map((r, idx) => ({
             id: r.id,
-            name: r.displayName || 'O‘yinchi',
-            avatar: r.avatar || '/assets/avatar-jasur.jpg',
-            vipLevel: r.vipLevel || 1,
-            wealthLevel: r.wealthLevel || 3,
+            name: (r.displayName || 'O‘yinchi').split(' ')[0],
+            avatar: r.avatar || FALLBACK_PARTNERS[idx % FALLBACK_PARTNERS.length].avatar,
           }));
         if (mapped.length > 0) setPartners(mapped);
       })
@@ -140,7 +174,7 @@ export const GamesPage: React.FC = () => {
       })
       .on('presence', { event: 'sync' }, () => {
         const cnt = Object.keys(ch.presenceState()).length;
-        setOnlineCount(Math.max(12, cnt + 14));
+        setOnlineCount(Math.max(14, cnt + 14));
       })
       .on('broadcast', { event: 'table:open' }, ({ payload }) => {
         if (!payload?.code) return;
@@ -156,7 +190,6 @@ export const GamesPage: React.FC = () => {
                 code: payload.code,
                 gameId: (payload.gameId as ArcadeGameId) || 'rps',
                 host: payload.host,
-                updatedAt: Date.now(),
               },
               ...rest,
             ].slice(0, 6);
@@ -175,19 +208,11 @@ export const GamesPage: React.FC = () => {
     };
   }, [user?.id]);
 
-  const visibleGames = ARCADE_GAMES_CATALOG.filter((g) => {
-    if (selectedCategory === 'DUEL') return g.id === 'rps' || g.id === 'penalty';
-    if (selectedCategory === 'LUCKY') return g.id === 'dice' || g.id === 'cards';
-    return true;
-  });
-
-  const heroGame = ARCADE_GAMES_CATALOG[0];
-
   const handleJoinByCode = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = joinCode.trim().toUpperCase().replace('#', '');
     if (clean.length < 3) {
-      toast('4 xonali stol kodini kiriting', 'info');
+      toast('4 xonali kod kiriting', 'info');
       return;
     }
     navigate(`/games/play/rps?join=${encodeURIComponent(clean)}`);
@@ -196,29 +221,27 @@ export const GamesPage: React.FC = () => {
   return (
     <div className="min-h-screen app-shell pb-28">
       {/* ================================================================= */}
-      {/* STICKY CRYSTAL HEADER                                             */}
+      {/* STICKY OPAQUE CRYSTAL HEADER                                      */}
       {/* ================================================================= */}
-      <header className="sticky top-0 z-30 glass-header px-4 pt-3.5 pb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="sticky top-0 z-30 glass-header px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#ff3366] via-[#f43f5e] to-[#fb923c] text-white flex items-center justify-center shadow-md shrink-0">
             <Gamepad2 className="w-5 h-5" />
           </div>
-          <div className="min-w-0">
-            <h1 className="text-base font-black text-slate-900 leading-tight truncate">
-              O‘yinlar Arenasi
-            </h1>
-            <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-500">
+          <div className="flex items-center gap-2">
+            <h1 className="text-base font-black text-slate-900 tracking-tight">O‘yinlar</h1>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10.5px] font-black text-emerald-700">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>{onlineCount} ta o‘yinchi onlayn</span>
-            </div>
+              {onlineCount}
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => navigate('/profile?tab=wallet')}
-            className="px-2.5 py-1.5 rounded-full bg-amber-50 border border-amber-200/90 text-amber-800 text-xs font-black flex items-center gap-1 shadow-xs active:scale-95 transition cursor-pointer"
+            className="px-2.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-black flex items-center gap-1 shadow-2xs active:scale-95 transition cursor-pointer"
           >
             <Coins className="w-3.5 h-3.5 text-amber-500" />
             <span>{(user?.coins || 0).toLocaleString()}</span>
@@ -226,262 +249,152 @@ export const GamesPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/profile?tab=tasks')}
-            className="w-8 h-8 rounded-full bg-slate-900 text-amber-300 flex items-center justify-center shadow-sm active:scale-90 transition cursor-pointer"
-            title="Kunlik vazifalar"
+            className="w-8 h-8 rounded-full bg-slate-900 text-amber-300 flex items-center justify-center shadow-xs active:scale-90 transition cursor-pointer"
+            title="Vazifalar"
           >
             <Trophy className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      <main className="px-3.5 pt-3.5 space-y-4 max-w-2xl mx-auto">
+      <main className="px-3.5 pt-3.5 space-y-4">
         {/* ================================================================= */}
-        {/* 1. FEATURED 3D HERO BANNER (TOSH · QAYCHI · QOG'OZ ARKADA)        */}
+        {/* 1. ONLINE PORTRAIT CAROUSEL + INSTANT AUTO-DUEL                   */}
         {/* ================================================================= */}
-        <section
-          className={`relative rounded-[28px] overflow-hidden p-4 text-white bg-gradient-to-br ${heroGame.gradient} ${heroGame.glow} border border-white/25`}
-        >
-          {/* Ambient Glow Orbs */}
-          <div className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full bg-amber-300/25 blur-2xl" />
-          <div className="pointer-events-none absolute -bottom-12 -left-10 w-40 h-40 rounded-full bg-purple-500/30 blur-2xl" />
-
-          <div className="relative z-10 flex items-center justify-between gap-3">
-            <div className="space-y-1.5 flex-1 min-w-0">
-              <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black tracking-wide shadow">
-                <Flame className="w-3 h-3 fill-current" /> ASOSIY 3D DUEL
-              </div>
-              <h2 className="text-lg font-black leading-tight tracking-tight">
-                {heroGame.title}
-              </h2>
-              <p className="text-xs font-semibold text-white/85 leading-snug">
-                Sherik tanlang yoki avto-raqib toping • Ovozli chat va sovg‘ali 3D arkada xonasi!
-              </p>
-              <div className="flex items-center gap-2 pt-0.5 text-[11px] font-extrabold text-amber-200">
-                <span>🏆 Mukofot: +{heroGame.prize} 🪙</span>
-                <span>•</span>
-                <span>❤️❤️❤️ 3 jon</span>
-              </div>
-            </div>
-
-            {/* Floating Animated 3D Hand Trio */}
-            <div className="shrink-0 w-24 h-24 rounded-3xl bg-black/25 backdrop-blur-md border border-white/25 flex flex-col items-center justify-center relative animate-soft-float">
-              <div className="text-3xl leading-none drop-shadow-md">✌️</div>
-              <div className="flex items-center gap-2 mt-1 text-xl leading-none">
-                <span>✊</span>
-                <span>🖐️</span>
-              </div>
-              <span className="mt-1 px-1.5 py-0.2 rounded-full bg-emerald-400/25 border border-emerald-300/50 text-[8.5px] font-black text-emerald-200">
-                JONLI 1v1
-              </span>
-            </div>
-          </div>
-
-          {/* Dual Action Buttons: Choose Partner vs Instant Auto-Match */}
-          <div className="relative z-10 grid grid-cols-2 gap-2 mt-3.5">
-            <button
-              type="button"
-              onClick={() => navigate('/games/play/rps')}
-              className="py-2.5 px-3 rounded-2xl bg-white text-rose-700 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition cursor-pointer"
-            >
-              <Users className="w-4 h-4" />
-              <span>Kirish · Sherik tanlash</span>
-            </button>
+        <section className="card-white rounded-[26px] p-3 space-y-2.5">
+          <div className="flex items-center gap-3 overflow-x-auto no-scrollbar py-0.5">
+            {/* Quick Auto-Match Radar Orb */}
             <button
               type="button"
               onClick={() => navigate('/games/play/rps?auto=1')}
-              className="py-2.5 px-3 rounded-2xl bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition cursor-pointer"
+              className="flex flex-col items-center gap-1 shrink-0 w-15 active:scale-95 transition cursor-pointer"
             >
-              <Zap className="w-4 h-4 fill-current" />
-              <span>Tezkor Avto-Duel</span>
-            </button>
-          </div>
-        </section>
-
-        {/* ================================================================= */}
-        {/* 2. QUICK CODE JOIN & LIVE OPEN TABLES                             */}
-        {/* ================================================================= */}
-        <section className="card-white rounded-3xl p-3.5 space-y-2.5">
-          <form onSubmit={handleJoinByCode} className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-              <KeyRound className="w-4 h-4" />
-            </div>
-            <input
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value)}
-              placeholder="Do‘stingiz stol kodi (masalan: 4821)"
-              maxLength={8}
-              className="flex-1 bg-slate-100/90 border border-slate-200/80 rounded-2xl px-3 py-2 text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-400"
-            />
-            <button
-              type="submit"
-              className="px-3.5 py-2 rounded-2xl bg-slate-900 text-white text-xs font-black shrink-0 active:scale-95 transition cursor-pointer"
-            >
-              Kirish
-            </button>
-          </form>
-
-          {openTables.length > 0 && (
-            <div className="pt-1 space-y-1.5">
-              <div className="text-[10.5px] font-black text-emerald-600 uppercase tracking-wide flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                Hozir sherik kutayotgan ochiq stollar ({openTables.length})
+              <div className="w-13 h-13 rounded-full bg-gradient-to-br from-[#ff3366] via-[#f43f5e] to-[#fb923c] text-white flex items-center justify-center shadow-[0_6px_16px_rgba(244,63,94,0.4)] ring-2 ring-rose-200">
+                <Zap className="w-6 h-6 fill-current" />
               </div>
-              <div className="space-y-1.5">
-                {openTables.map((t) => (
-                  <div
-                    key={t.code}
-                    className="flex items-center justify-between p-2 rounded-2xl bg-emerald-50/80 border border-emerald-200/80"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <img
-                        src={t.host.avatar || '/assets/avatar-jasur.jpg'}
-                        alt=""
-                        className="w-8 h-8 rounded-full object-cover border border-emerald-400"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-black text-slate-900 truncate">{t.host.name}</div>
-                        <div className="text-[10px] font-bold text-emerald-700">
-                          Stol #{t.code} • Sherik kutmoqda...
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/games/play/${t.gameId}?join=${t.code}`)}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black shadow-xs active:scale-95 transition cursor-pointer"
-                    >
-                      Qo‘shilish ▶
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
+              <span className="text-[10.5px] font-black text-rose-600 truncate w-full text-center">
+                Avto PK
+              </span>
+            </button>
 
-        {/* ================================================================= */}
-        {/* 3. SELECTABLE GAMES GRID (O'YINNI TANLASH)                        */}
-        {/* ================================================================= */}
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between px-0.5">
-            <div className="flex items-center gap-1.5">
-              <Swords className="w-4 h-4 text-rose-500" />
-              <h3 className="text-sm font-black text-slate-900">O‘yinni tanlang</h3>
-            </div>
-            <div className="flex items-center gap-1 bg-white/75 border border-white rounded-full p-0.5 shadow-2xs">
-              {(
-                [
-                  { id: 'ALL', label: 'Barchasi' },
-                  { id: 'DUEL', label: 'Tezkor PK' },
-                  { id: 'LUCKY', label: 'Omadli' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(tab.id)}
-                  className={`px-2.5 py-1 rounded-full text-[10.5px] font-black transition cursor-pointer ${
-                    selectedCategory === tab.id
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            {visibleGames.map((game) => (
-              <div
-                key={game.id}
-                onClick={() => navigate(`/games/play/${game.id}`)}
-                className={`group relative rounded-[24px] p-3.5 text-white bg-gradient-to-br ${game.gradient} ${game.glow} border border-white/25 flex flex-col justify-between min-h-[168px] overflow-hidden active:scale-[0.98] transition cursor-pointer`}
+            {/* Open Waiting Rooms (if any) */}
+            {openTables.map((t) => (
+              <button
+                key={t.code}
+                type="button"
+                onClick={() => navigate(`/games/play/${t.gameId}?join=${t.code}`)}
+                className="flex flex-col items-center gap-1 shrink-0 w-15 active:scale-95 transition cursor-pointer"
               >
-                <div className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/15 blur-xl group-hover:scale-125 transition" />
-
-                <div className="relative z-10 flex items-center justify-between gap-1">
-                  <span className="px-2 py-0.5 rounded-full bg-black/30 backdrop-blur-md text-[9px] font-black tracking-wide text-amber-200 border border-white/15">
-                    {game.badge}
+                <div className="relative">
+                  <img
+                    src={t.host.avatar || '/assets/avatar-jasur.jpg'}
+                    alt=""
+                    className="w-13 h-13 rounded-full object-cover ring-2 ring-emerald-500 p-0.5 bg-white"
+                  />
+                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded-full bg-emerald-500 text-white text-[8.5px] font-black shadow">
+                    #{t.code}
                   </span>
-                  <span className="text-[10px] font-extrabold text-white/90">
-                    +{game.prize} 🪙
-                  </span>
                 </div>
-
-                {/* Animated Center Icon Trio */}
-                <div className="relative z-10 my-2.5 py-2 rounded-2xl bg-black/20 border border-white/15 flex items-center justify-center gap-2 text-2xl shadow-inner">
-                  <span className="group-hover:-translate-y-0.5 transition">{game.emojiCluster[0]}</span>
-                  <span className="text-3xl drop-shadow group-hover:scale-110 transition">{game.emojiCluster[1]}</span>
-                  <span className="group-hover:-translate-y-0.5 transition">{game.emojiCluster[2]}</span>
-                </div>
-
-                <div className="relative z-10 space-y-1.5">
-                  <div>
-                    <div className="text-sm font-black leading-tight truncate">{game.title}</div>
-                    <div className="text-[10px] font-semibold text-white/80 line-clamp-1 mt-0.5">
-                      {game.subtitle}
-                    </div>
-                  </div>
-                  <div className="pt-1 flex items-center justify-between">
-                    <span className="text-[9.5px] font-bold text-white/85 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
-                      {game.playersTag}
-                    </span>
-                    <span className="px-2.5 py-1 rounded-full bg-white text-slate-950 text-[10px] font-black flex items-center gap-0.5 shadow">
-                      <Play className="w-2.5 h-2.5 fill-current" /> Kirish
-                    </span>
-                  </div>
-                </div>
-              </div>
+                <span className="text-[10.5px] font-extrabold text-slate-800 truncate w-full text-center">
+                  {t.host.name}
+                </span>
+              </button>
             ))}
-          </div>
-        </section>
 
-        {/* ================================================================= */}
-        {/* 4. ONLINE SHERIKLAR (TAYYOR O'YINCHILAR BILAN BOSHLASH)           */}
-        {/* ================================================================= */}
-        <section className="card-white rounded-3xl p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              <h3 className="text-xs font-black text-slate-900">Onlayn sherik tanlab o‘ynash</h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/games/play/rps')}
-              className="text-[11px] font-extrabold text-rose-600 flex items-center gap-0.5 cursor-pointer"
-            >
-              Barchasi <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {partners.slice(0, 4).map((p) => (
+            {/* Clean Online Player Portrait Circles */}
+            {partners.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => navigate(`/games/play/rps?partner=${encodeURIComponent(p.id)}`)}
-                className="p-2.5 rounded-2xl bg-slate-50 hover:bg-rose-50/60 border border-slate-200/70 flex items-center gap-2 text-left active:scale-95 transition cursor-pointer"
+                className="flex flex-col items-center gap-1 shrink-0 w-15 active:scale-95 transition cursor-pointer"
               >
-                <div className="relative shrink-0">
+                <div className="relative">
                   <img
                     src={p.avatar}
                     alt={p.name}
-                    className="w-10 h-10 rounded-full object-cover border-2 border-white shadow-xs"
+                    className="w-13 h-13 rounded-full object-cover object-top ring-2 ring-indigo-200 p-0.5 bg-white shadow-xs"
                   />
-                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white" />
+                  <span className="absolute bottom-0 right-0 w-4.5 h-4.5 rounded-full bg-slate-900 text-amber-300 border-2 border-white flex items-center justify-center shadow">
+                    <Swords className="w-2.5 h-2.5" />
+                  </span>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-black text-slate-900 truncate">{p.name}</div>
-                  <div className="text-[9.5px] font-extrabold text-rose-600 mt-0.5">
-                    ⚔️ Duelga chorlash
-                  </div>
-                </div>
+                <span className="text-[10.5px] font-bold text-slate-700 truncate w-full text-center">
+                  {p.name}
+                </span>
               </button>
             ))}
           </div>
+
+          {/* Compact Visual Room-Code Input */}
+          <form onSubmit={handleJoinByCode} className="flex items-center gap-2 pt-0.5">
+            <div className="flex-1 flex items-center gap-2 bg-slate-100/90 border border-slate-200/80 rounded-2xl px-3 py-2">
+              <KeyRound className="w-4 h-4 text-indigo-500 shrink-0" />
+              <input
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value)}
+                placeholder="#KOD (4821)"
+                maxLength={8}
+                className="w-full bg-transparent text-xs font-extrabold text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-9 h-9 rounded-2xl bg-slate-900 text-white flex items-center justify-center shrink-0 active:scale-90 transition cursor-pointer shadow-xs"
+              title="Kod bilan kirish"
+            >
+              <Play className="w-4 h-4 fill-current ml-0.5" />
+            </button>
+          </form>
+        </section>
+
+        {/* ================================================================= */}
+        {/* 2. FULL-BLEED 3D ARTWORK GAME CARDS (PURE VISUAL LUXURY)          */}
+        {/* ================================================================= */}
+        <section className="grid grid-cols-2 gap-3">
+          {ARCADE_GAMES_CATALOG.map((game) => (
+            <button
+              key={game.id}
+              type="button"
+              onClick={() => navigate(`/games/play/${game.id}`)}
+              className={`group relative aspect-[4/4.7] rounded-[28px] overflow-hidden border-2 ${game.accentRing} ${game.glow} text-left active:scale-[0.97] transition cursor-pointer bg-slate-950`}
+            >
+              {/* Full-Bleed 3D Studio Cover Artwork */}
+              <img
+                src={game.coverImg}
+                alt={game.title}
+                className="absolute inset-0 w-full h-full object-cover group-hover:scale-106 transition duration-500"
+              />
+
+              {/* Custom 3D Fanned Cards Illustration for 'cards' */}
+              {game.id === 'cards' && <RoyalCardsCoverArt />}
+
+              {/* Subtle Top & Bottom Vignettes for Crisp Contrast */}
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/10 to-slate-950/35" />
+
+              {/* Top Coin Reward Pill */}
+              <div className="absolute top-2.5 right-2.5 z-20 px-2.5 py-0.5 rounded-full bg-black/55 backdrop-blur-md border border-amber-300/45 flex items-center gap-1 text-[10.5px] font-black text-amber-300 shadow">
+                <span>🪙</span>
+                <span>+{game.prize}</span>
+              </div>
+
+              {/* Bottom Sleek Title + Play Orb */}
+              <div className="absolute bottom-2.5 inset-x-2.5 z-20 flex items-end justify-between gap-1.5">
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full bg-white/15 backdrop-blur-md text-[9px] font-black text-emerald-300 mb-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> 1v1
+                  </span>
+                  <div className="text-[13.5px] font-black text-white leading-tight drop-shadow">
+                    {game.title}
+                  </div>
+                </div>
+
+                <span className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-300 to-orange-500 text-slate-950 flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(245,158,11,0.55)] group-hover:scale-105 transition">
+                  <Play className="w-4 h-4 fill-current ml-0.5" />
+                </span>
+              </div>
+            </button>
+          ))}
         </section>
       </main>
     </div>
